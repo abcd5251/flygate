@@ -83,13 +83,13 @@ export function WalletButton() {
           type="button"
           onClick={connect}
           disabled={busy}
-          className="inline-flex items-center gap-2 rounded-full bg-brand px-3 py-1.5 text-xs font-bold text-white transition hover:bg-brand-600 disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-full bg-brand px-3 py-1.5 text-xs font-bold text-on-brand transition hover:bg-brand-600 disabled:opacity-60"
         >
           <Wallet className="size-4" />
           {busy ? "Connecting…" : "Connect QoreX"}
         </button>
         {error && (
-          <span role="alert" className="absolute top-full right-0 z-50 mt-2 w-72 rounded-xl border border-line bg-white p-3 text-xs text-ink-2 shadow-lg">
+          <span role="alert" className="absolute top-full right-0 z-50 mt-2 w-72 rounded-xl border border-line bg-surface p-3 text-xs text-ink-2 shadow-lg">
             {error.text}
             {error.install && (
               <a href={QOREX_INSTALL_URL} target="_blank" rel="noreferrer" className="mt-2 block font-bold text-brand hover:underline">
@@ -116,7 +116,7 @@ export function WalletButton() {
         {info && <span className="text-ink-2">· {info.balanceQor} QOR</span>}
       </button>
       {open && (
-        <div className="absolute top-full right-0 z-50 mt-2 w-80 space-y-2 rounded-xl border border-line bg-white p-4 text-xs text-ink-2 shadow-lg">
+        <div className="absolute top-full right-0 z-50 mt-2 w-80 space-y-2 rounded-xl border border-line bg-surface p-4 text-xs text-ink-2 shadow-lg">
           <p className="font-mono break-all text-ink">{wallet}</p>
           {info && <p className="font-mono break-all text-muted">{info.owner.evm}</p>}
           {account && !account.ok && <p className="text-block">{account.reason}</p>}

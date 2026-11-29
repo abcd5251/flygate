@@ -205,7 +205,7 @@ export default function DrillPage() {
                   type="button"
                   onClick={() => setWalletOpen(true)}
                   disabled={done < attacks.length}
-                  className="mt-4 w-full rounded-xl bg-white py-3 text-sm font-bold text-night hover:bg-white/90 disabled:bg-white/10 disabled:text-white/40"
+                  className="mt-4 w-full rounded-xl bg-surface py-3 text-sm font-bold text-night hover:bg-white/90 disabled:bg-white/10 disabled:text-white/40"
                 >
                   Revoke agent (ML-DSA-87)
                 </button>

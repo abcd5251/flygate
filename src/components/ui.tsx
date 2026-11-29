@@ -9,7 +9,7 @@ export function cx(...parts: Array<string | false | null | undefined>) {
 
 export function Card({ className, children, id }: { className?: string; children: React.ReactNode; id?: string }) {
   return (
-    <section id={id} className={cx("rounded-2xl border border-line bg-white shadow-card", className)}>
+    <section id={id} className={cx("rounded-2xl border border-line bg-surface shadow-card", className)}>
       {children}
     </section>
   );
@@ -124,7 +124,7 @@ export function PrimaryButton({
       onClick={onClick}
       disabled={disabled}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-base font-bold text-white transition hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:bg-muted/60",
+        "inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-base font-bold text-on-brand shadow-glow transition hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:bg-muted/60",
         className,
       )}
     >
@@ -150,7 +150,7 @@ export function GhostButton({
       onClick={onClick}
       disabled={disabled}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-xl border border-brand bg-white px-5 py-2.5 text-sm font-bold text-brand transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:border-line disabled:text-muted",
+        "inline-flex items-center justify-center gap-2 rounded-xl border border-brand bg-surface px-5 py-2.5 text-sm font-bold text-brand transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:border-line disabled:text-muted",
         className,
       )}
     >

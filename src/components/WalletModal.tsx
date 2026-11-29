@@ -92,7 +92,7 @@ export function WalletModal({ open, title, summary, steps, runStep, onDone, onCl
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-ink/50 p-4" role="presentation" onClick={close}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm" role="presentation" onClick={close}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -101,7 +101,7 @@ export function WalletModal({ open, title, summary, steps, runStep, onDone, onCl
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.key === "Escape" && close()}
-        className="w-full max-w-md animate-pop overflow-hidden rounded-2xl bg-white shadow-float outline-none"
+        className="w-full max-w-md animate-pop overflow-hidden rounded-2xl bg-surface shadow-float outline-none"
       >
         <div className="flex items-center justify-between bg-night px-5 py-3 text-white">
           <span className="inline-flex items-center gap-2 text-sm font-bold">
@@ -162,7 +162,7 @@ export function WalletModal({ open, title, summary, steps, runStep, onDone, onCl
                     <span
                       className={cx(
                         "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full",
-                        done ? "bg-pass text-white" : failed ? "bg-block text-white" : "bg-canvas text-muted",
+                        done ? "bg-pass text-night" : failed ? "bg-block text-white" : "bg-canvas text-muted",
                       )}
                     >
                       {done ? <Check className="size-3" strokeWidth={3} /> : failed ? <X className="size-3" strokeWidth={3} /> : running ? <Spinner className="size-3 text-brand" /> : null}
@@ -204,7 +204,7 @@ export function WalletModal({ open, title, summary, steps, runStep, onDone, onCl
               <button
                 type="button"
                 onClick={fallback}
-                className="flex flex-[2] items-center justify-center gap-2 rounded-xl bg-brand py-3 text-sm font-bold text-white hover:bg-brand-600"
+                className="flex flex-[2] items-center justify-center gap-2 rounded-xl bg-brand py-3 text-sm font-bold text-on-brand hover:bg-brand-600"
               >
                 {fallbackLabel}
               </button>
@@ -214,8 +214,8 @@ export function WalletModal({ open, title, summary, steps, runStep, onDone, onCl
               onClick={sign}
               disabled={phase !== "review"}
               className={cx(
-                "flex flex-[2] items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white transition disabled:opacity-90",
-                danger ? "bg-block hover:bg-block/90" : "bg-brand hover:bg-brand-600",
+                "flex flex-[2] items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition disabled:opacity-90",
+                danger ? "bg-block text-white hover:bg-block/90" : "bg-brand text-on-brand hover:bg-brand-600",
               )}
             >
               {phase === "review" && (

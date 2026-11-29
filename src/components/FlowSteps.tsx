@@ -24,7 +24,7 @@ export function FlowSteps({ current }: { current: number }) {
               aria-current={active ? "step" : undefined}
               className={cx(
                 "inline-flex items-center gap-2 rounded-full px-3 py-1 transition",
-                active && "bg-white font-bold text-brand",
+                active && "bg-surface font-bold text-brand",
                 done && "text-white hover:bg-white/10",
                 !active && !done && "text-white/60 hover:text-white",
               )}
@@ -32,8 +32,8 @@ export function FlowSteps({ current }: { current: number }) {
               <span
                 className={cx(
                   "grid size-5 place-items-center rounded-full text-[11px] font-bold",
-                  active && "bg-brand text-white",
-                  done && "bg-white text-brand",
+                  active && "bg-brand text-on-brand",
+                  done && "bg-surface text-brand",
                   !active && !done && "border border-white/50",
                 )}
               >

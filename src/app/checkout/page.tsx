@@ -625,10 +625,10 @@ function StatusDot({ status }: { status: BookingStep["status"] }) {
     <span
       className={cx(
         "relative z-10 grid size-9 shrink-0 place-items-center rounded-full border-2",
-        status === "done" && "border-pass bg-pass text-white",
-        status === "running" && "border-brand bg-white text-brand",
+        status === "done" && "border-pass bg-pass text-night",
+        status === "running" && "border-brand bg-surface text-brand",
         status === "failed" && "border-block bg-block text-white",
-        status === "pending" && "border-line bg-white text-muted",
+        status === "pending" && "border-line bg-surface text-muted",
         status === "skipped" && "border-line bg-canvas text-muted",
       )}
     >

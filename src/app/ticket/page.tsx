@@ -50,7 +50,7 @@ export default function TicketPage() {
       <div className="mx-auto -mt-14 grid max-w-[1440px] gap-6 px-4 pb-24 lg:grid-cols-[1fr_380px] lg:px-8">
         <div className="min-w-0 space-y-6">
           {/* E-ticket */}
-          <div className="grid overflow-hidden rounded-2xl border border-line bg-white shadow-card md:grid-cols-[1fr_240px]">
+          <div className="grid overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:grid-cols-[1fr_240px]">
             <div className="space-y-6 p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -138,13 +138,13 @@ export default function TicketPage() {
             </p>
             <p className="mt-1 text-sm text-ink-2">Used up. The agent can&apos;t buy another one.</p>
           </Card>
-          <div className={cx("rounded-2xl bg-night p-5 text-white shadow-card")}>
+          <div className={cx("rounded-2xl border border-block/25 bg-gradient-to-br from-block/15 to-night p-5 text-white shadow-card")}>
             <p className="inline-flex items-center gap-2 text-sm font-bold text-[#ff8a7a]">
               <Siren className="size-4" /> Next
             </p>
             <p className="mt-2 text-lg font-bold">What if the agent&apos;s key gets stolen?</p>
             <p className="mt-1 text-sm text-white/70">Attack with the leaked key, and a quantum computer.</p>
-            <Link href="/drill" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-night hover:bg-white/90">
+            <Link href="/drill" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-block px-4 py-2.5 text-sm font-bold text-white shadow-[0_0_24px_-6px_var(--color-block)] hover:bg-block/90">
               Start breach drill <ArrowRight className="size-4" />
             </Link>
           </div>

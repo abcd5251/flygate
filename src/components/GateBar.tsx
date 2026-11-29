@@ -14,7 +14,7 @@ export function GateBar() {
   const pct = Math.min(100, Math.round((spentUsd / m.maxFareUsd) * 100));
 
   return (
-    <div className={cx("border-b", revoked ? "border-block/20 bg-block-50" : "border-line bg-white")}>
+    <div className={cx("border-b", revoked ? "border-block/20 bg-block-50" : "border-line bg-surface")}>
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2 text-xs lg:px-8">
         <span className={cx("inline-flex items-center gap-1.5 font-bold", revoked ? "text-block" : "text-pass")}>
           {revoked ? <ShieldOff className="size-4" /> : <ShieldCheck className="size-4" />}

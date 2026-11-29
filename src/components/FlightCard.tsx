@@ -35,15 +35,15 @@ export function FlightCard({ offer, verdict, checked, picked, pickReason, onSele
   return (
     <article
       className={cx(
-        "relative animate-fade-up overflow-hidden rounded-2xl border bg-white transition",
+        "relative animate-fade-up overflow-hidden rounded-2xl border bg-surface transition",
         picked ? "border-brand shadow-card ring-2 ring-brand/20" : "border-line",
-        blocked && "bg-white/70",
+        blocked && "border-block/20 bg-block-50/40",
       )}
     >
       {picked && (
-        <div className="flex items-center gap-2 bg-brand px-5 py-1.5 text-xs font-bold text-white">
+        <div className="flex items-center gap-2 bg-brand px-5 py-1.5 text-xs font-bold text-on-brand">
           <Sparkles className="size-3.5" /> Agent pick
-          {pickReason && <span className="font-normal text-white/85">· {pickReason}</span>}
+          {pickReason && <span className="font-normal text-on-brand/70">· {pickReason}</span>}
         </div>
       )}
       <div className={cx("px-5 pt-4", blocked && "opacity-55")}>
@@ -100,7 +100,7 @@ export function FlightCard({ offer, verdict, checked, picked, pickReason, onSele
                 disabled={disabled || blocked || !checked}
                 className={cx(
                   "min-w-24 rounded-xl px-5 py-3 text-sm font-bold transition",
-                  picked ? "bg-brand text-white hover:bg-brand-600" : "border border-brand text-brand hover:bg-brand-50",
+                  picked ? "bg-brand text-on-brand hover:bg-brand-600" : "border border-brand text-brand hover:bg-brand-50",
                   "disabled:cursor-not-allowed disabled:border-line disabled:bg-canvas disabled:text-muted",
                 )}
               >
@@ -120,7 +120,7 @@ export function FlightCard({ offer, verdict, checked, picked, pickReason, onSele
               key={c.key}
               className={cx(
                 "inline-flex animate-pop items-center gap-1 rounded-full px-2 py-0.5",
-                c.ok ? "bg-white text-pass" : "bg-white text-block",
+                c.ok ? "bg-surface text-pass" : "bg-surface text-block",
               )}
               title={c.detail}
             >

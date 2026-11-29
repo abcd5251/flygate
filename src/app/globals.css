@@ -1,46 +1,56 @@
 @import "tailwindcss";
 
 /*
-  FlyGate theme. Layout and palette follow the familiar OTA pattern
-  (blue hero band, white search card, blue prices) so judges read it as
-  a real booking product; gate states (pass / block / post-quantum) get
-  their own semantic colors.
+  FlyGate theme: a night-shift flight deck. Near-black canvas, a departure-board
+  signal color for everything the owner controls (brand), mint for what the gate
+  let through (pass), red for what it stopped (block), violet for post-quantum
+  crypto (pq). Data reads in mono; headlines in a wide grotesk.
 */
 @theme {
-  --color-brand: #3264ff;
-  --color-brand-600: #2450e6;
-  --color-brand-700: #1d41c2;
-  --color-brand-100: #dce6ff;
-  --color-brand-50: #eef3ff;
+  --color-brand: #d7ff3a;
+  --color-brand-600: #c4f01a;
+  --color-brand-700: #a9d400;
+  --color-brand-100: rgba(215, 255, 58, 0.22);
+  --color-brand-50: rgba(215, 255, 58, 0.08);
+  --color-on-brand: #0a0d0a;
 
-  --color-ink: #0f294d;
-  --color-ink-2: #455873;
-  --color-muted: #8592a6;
-  --color-line: #e4e8ef;
-  --color-canvas: #f5f7fa;
+  --color-ink: #eef2f8;
+  --color-ink-2: #aab4c6;
+  --color-muted: #6f7b91;
+  --color-line: #1d2638;
+  --color-canvas: #05070c;
+  --color-surface: #0b1019;
+  --color-surface-2: #111827;
 
-  --color-pass: #00a86b;
-  --color-pass-50: #e6f7f0;
-  --color-block: #e5484d;
-  --color-block-50: #fdecec;
-  --color-warn: #c26a00;
-  --color-warn-50: #fff4e0;
-  --color-pq: #6d4aff;
-  --color-pq-50: #f1edff;
+  --color-pass: #3ef0a6;
+  --color-pass-50: rgba(62, 240, 166, 0.1);
+  --color-block: #ff5468;
+  --color-block-50: rgba(255, 84, 104, 0.1);
+  --color-warn: #ffb547;
+  --color-warn-50: rgba(255, 181, 71, 0.1);
+  --color-pq: #a78bfa;
+  --color-pq-50: rgba(167, 139, 250, 0.1);
+  --color-cyan: #38e1ff;
 
-  --color-night: #0b1220;
-  --color-night-2: #111a2e;
-  --color-night-line: #22304a;
+  --color-night: #03050a;
+  --color-night-2: #0a0f1a;
+  --color-night-line: #1d2638;
 
   --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-grotesk), var(--font-inter), system-ui, sans-serif;
   --font-mono: var(--font-jbmono), ui-monospace, "SFMono-Regular", Menlo, monospace;
 
-  --shadow-card: 0 8px 28px rgba(15, 41, 77, 0.08);
-  --shadow-float: 0 12px 32px rgba(15, 41, 77, 0.18);
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.02), 0 20px 50px -20px rgba(0, 0, 0, 0.8);
+  --shadow-float: 0 18px 40px -8px rgba(0, 0, 0, 0.7), 0 0 30px -6px rgba(215, 255, 58, 0.35);
+  --shadow-glow: 0 0 24px -4px rgba(215, 255, 58, 0.55);
 
   --animate-fade-up: fade-up 0.45s ease-out both;
   --animate-pop: pop 0.35s ease-out both;
   --animate-blink: blink 1s step-end infinite;
+  --animate-flap: flap 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  --animate-marquee: marquee 40s linear infinite;
+  --animate-sweep: sweep 4s linear infinite;
+  --animate-dash: dash 3s linear infinite;
 }
 
 @keyframes fade-up {
@@ -55,26 +65,127 @@
 @keyframes blink {
   50% { opacity: 0; }
 }
+@keyframes flap {
+  0% { transform: rotateX(90deg); opacity: 0; }
+  100% { transform: rotateX(0); opacity: 1; }
+}
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes sweep {
+  to { transform: rotate(360deg); }
+}
+@keyframes dash {
+  to { stroke-dashoffset: -64; }
+}
 
 html {
-  color-scheme: light;
+  color-scheme: dark;
   scroll-padding-top: 120px;
 }
 body {
-  background: var(--color-canvas);
+  background:
+    radial-gradient(900px 500px at 10% -10%, rgba(167, 139, 250, 0.12), transparent 60%),
+    radial-gradient(800px 500px at 100% 0%, rgba(215, 255, 58, 0.07), transparent 60%),
+    var(--color-canvas);
+  background-attachment: fixed;
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  isolation: isolate;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at 50% 0%, black 30%, transparent 75%);
+}
+::selection {
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+option {
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+}
+input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(1) opacity(0.6);
 }
 
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Hero: a dark sky with a lit horizon and a slow radar sweep. */
 .hero-band {
   background:
-    radial-gradient(1200px 400px at 85% 120%, rgba(255, 255, 255, 0.18), transparent 60%),
-    linear-gradient(135deg, #2452e8 0%, #3264ff 45%, #4f8cff 100%);
+    radial-gradient(600px 260px at 50% 110%, rgba(215, 255, 58, 0.22), transparent 70%),
+    radial-gradient(700px 400px at 0% 0%, rgba(167, 139, 250, 0.25), transparent 60%),
+    radial-gradient(600px 400px at 100% 10%, rgba(56, 225, 255, 0.16), transparent 60%),
+    linear-gradient(180deg, #0a0f1c 0%, #060912 100%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.text-signal {
+  background: linear-gradient(92deg, #d7ff3a 0%, #3ef0a6 45%, #38e1ff 75%, #a78bfa 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* A card border that glows from the signal color into violet. */
+.glow-border {
+  position: relative;
+}
+.glow-border::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(215, 255, 58, 0.55), rgba(56, 225, 255, 0.15) 40%, rgba(167, 139, 250, 0.5));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Split-flap cell, like an airport departure board. */
+.flap {
+  display: inline-grid;
+  place-items: center;
+  perspective: 300px;
+  background: linear-gradient(180deg, #161d2c 0 49%, #0d1320 51% 100%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  position: relative;
+}
+.flap::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.7);
+}
+.flap > span {
+  display: inline-block;
+  transform-origin: 50% 50%;
 }
 
 .pass-notch {
@@ -101,4 +212,12 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Top band of each flow page: a soft glow that fades into the canvas, no hard edge. */
+.flow-band {
+  background:
+    radial-gradient(700px 240px at 15% 0%, rgba(167, 139, 250, 0.18), transparent 70%),
+    radial-gradient(600px 220px at 85% 0%, rgba(215, 255, 58, 0.10), transparent 70%),
+    linear-gradient(180deg, rgba(10, 15, 28, 0.9), transparent);
 }

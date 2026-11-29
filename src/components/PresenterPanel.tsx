@@ -65,7 +65,7 @@ export function PresenterPanel() {
   return (
     <div className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-3">
       {open && (
-        <div className="w-80 animate-fade-up rounded-2xl border border-line bg-white p-4 shadow-float" role="dialog" aria-label="Demo controls">
+        <div className="w-80 animate-fade-up rounded-2xl border border-line bg-surface p-4 shadow-float" role="dialog" aria-label="Demo controls">
           <div className="mb-3 flex items-center justify-between">
             <p className="font-bold text-ink">Demo controls</p>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="text-muted hover:text-ink">
@@ -88,7 +88,7 @@ export function PresenterPanel() {
                     onClick={() => update((st) => ({ ...st, mode: md.key }))}
                     className={cx(
                       "rounded-md px-3 py-1 text-xs font-bold disabled:cursor-not-allowed",
-                      state.mode === md.key ? "bg-brand text-white" : "text-ink-2 disabled:text-muted/60",
+                      state.mode === md.key ? "bg-brand text-on-brand" : "text-ink-2 disabled:text-muted/60",
                     )}
                   >
                     {md.label}
@@ -142,7 +142,7 @@ export function PresenterPanel() {
                   key={sp}
                   type="button"
                   onClick={() => update((st) => ({ ...st, speed: sp }))}
-                  className={cx("rounded-md px-3 py-1 text-xs font-bold", state.speed === sp ? "bg-brand text-white" : "text-ink-2")}
+                  className={cx("rounded-md px-3 py-1 text-xs font-bold", state.speed === sp ? "bg-brand text-on-brand" : "text-ink-2")}
                 >
                   {sp}×
                 </button>
@@ -176,7 +176,7 @@ export function PresenterPanel() {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label="Demo controls"
-        className="grid size-14 place-items-center rounded-full bg-brand text-white shadow-float ring-4 ring-white transition hover:bg-brand-600"
+        className="grid size-14 place-items-center rounded-full bg-brand text-on-brand shadow-float ring-4 ring-canvas transition hover:bg-brand-600"
       >
         <MonitorPlay className="size-6" />
       </button>

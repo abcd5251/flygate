@@ -169,7 +169,7 @@ export default function SearchPage() {
             <button
               type="button"
               onClick={() => setRun((r) => ({ ...r, phase: "paused", countdown: undefined }))}
-              className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-2 text-sm font-bold text-brand"
+              className="inline-flex items-center gap-1 rounded-lg bg-surface px-3 py-2 text-sm font-bold text-brand"
             >
               <Pause className="size-4" /> Pause
             </button>
@@ -258,7 +258,7 @@ export default function SearchPage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-3 overflow-hidden rounded-2xl border border-line bg-white text-center">
+            <div className="grid grid-cols-3 overflow-hidden rounded-2xl border border-line bg-surface text-center">
               {(
                 [
                   ["agent", "Agent pick", pick ? usd(pick.priceUsd) : "—"],
@@ -325,7 +325,7 @@ function SkeletonCards() {
   return (
     <div className="space-y-4" aria-hidden>
       {[0, 1, 2].map((i) => (
-        <div key={i} className="h-36 animate-pulse rounded-2xl border border-line bg-white" />
+        <div key={i} className="h-36 animate-pulse rounded-2xl border border-line bg-surface" />
       ))}
     </div>
   );
