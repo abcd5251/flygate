@@ -36,15 +36,14 @@ export function Pill({ tone = "muted", children, className }: { tone?: Tone; chi
 
 /**
  * Where a value came from: real crypto computed in the browser, a live tx on diana, a live
- * read-only query (eth_call / REST), or a simulated chain transaction.
+ * read-only query (eth_call / REST).
  */
-export type SourceKind = "crypto" | "live-tx" | "live-read" | "simulated";
+export type SourceKind = "crypto" | "live-tx" | "live-read";
 
 const SOURCE_TAGS: Record<SourceKind, { tone: Tone; label: string }> = {
   crypto: { tone: "pq", label: "Real crypto" },
   "live-tx": { tone: "pass", label: "Live tx · diana" },
   "live-read": { tone: "brand", label: "Live read" },
-  simulated: { tone: "muted", label: "Simulated tx" },
 };
 
 export function SourceTag({ kind }: { kind: SourceKind }) {

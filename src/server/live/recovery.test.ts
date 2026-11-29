@@ -4,7 +4,7 @@ import { encodeAbiParameters, encodeEventTopics, type Hex } from "viem";
 import type { BookingStateResult, CheckoutQuote } from "@/lib/chain";
 import { FLIGHT_ESCROW_ABI } from "@/lib/escrow";
 import { defaultMandate } from "@/lib/mandate";
-import { DEMO_OFFERS } from "@/lib/offers";
+import { OFFERS } from "@/lib/offers";
 import { readLiveConfig, type Env } from "./config";
 import type { EvmLog } from "./chain";
 import type { FakeChain } from "./fake-chain";
@@ -13,7 +13,7 @@ import { createLiveService } from "./service";
 import { DEPLOY_BLOCK, env, ESCROW, healthyChain, roles, SESSION_KEY } from "./test-fixtures";
 
 const NOW_MS = Date.parse("2026-12-01T00:00:00Z");
-const OFFER = DEMO_OFFERS.find((o) => o.id === "off_fa802")!;
+const OFFER = OFFERS.find((o) => o.id === "off_fa802")!;
 const ID = `0x${"ab".repeat(32)}` as Hex;
 const OTHER = `0x${"cd".repeat(32)}` as Hex;
 const AGENT = "0x2222222222222222222222222222222222222222" as Hex;

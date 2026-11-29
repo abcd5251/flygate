@@ -52,7 +52,6 @@ export function FlightCard({ offer, verdict, checked, picked, pickReason, onSele
             <Briefcase className="size-3" /> {offer.baggage}
           </Pill>
           <Pill tone={offer.refundable ? "pass" : "warn"}>{offer.refundable ? "Refundable" : "Non-refundable"}</Pill>
-          {offer.testAirline && <Pill tone="pq">Duffel test airline</Pill>}
           <Pill>{formatShortDate(offer.date)}</Pill>
         </div>
         <div className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 pb-4 md:grid-cols-[180px_1fr_auto]">

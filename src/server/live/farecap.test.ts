@@ -4,7 +4,7 @@ import { decodeFunctionData, encodeErrorResult, type Hex } from "viem";
 import type { CheckoutQuote, FareCapCheck, QuoteCheck } from "@/lib/chain";
 import { FLIGHT_ESCROW_ABI, SELECTORS } from "@/lib/escrow";
 import { defaultMandate } from "@/lib/mandate";
-import { DEMO_OFFERS } from "@/lib/offers";
+import { OFFERS } from "@/lib/offers";
 import type { EthCallRequest, EthCallResult } from "./chain";
 import { readLiveConfig, type Env } from "./config";
 import { defaultEthCall, type FakeChain } from "./fake-chain";
@@ -12,7 +12,7 @@ import { createLiveService } from "./service";
 import { env, ESCROW, healthyChain, QOR, roles, SESSION_KEY } from "./test-fixtures";
 
 const NOW_MS = Date.parse("2026-12-01T00:00:00Z");
-const OFFER = DEMO_OFFERS.find((o) => o.id === "off_fa802")!;
+const OFFER = OFFERS.find((o) => o.id === "off_fa802")!;
 /** The default mandate's US$400 cap at 0.01 QOR/US$. */
 const MAX_FARE_WEI = BigInt(4) * QOR * BigInt(1_000_000_000_000);
 const PRICE_428_WEI = BigInt("4280000000000000000");

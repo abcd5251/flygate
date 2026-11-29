@@ -1,16 +1,15 @@
-import Link from "next/link";
 import { Check } from "lucide-react";
 import { cx } from "./ui";
 
 const STEPS = [
-  { href: "/", label: "Trip" },
-  { href: "/mandate", label: "Sign" },
-  { href: "/search", label: "Agent search" },
-  { href: "/checkout", label: "Gate check" },
-  { href: "/ticket", label: "Ticket" },
+  { key: "trip", label: "Trip" },
+  { key: "sign", label: "Sign" },
+  { key: "search", label: "Agent search" },
+  { key: "gate", label: "Gate check" },
+  { key: "ticket", label: "Ticket" },
 ];
 
-/** Checkout-style progress bar shown in the blue band of every flow page. */
+/** Where the booking stands. Progress only: the flow moves on when each step is done. */
 export function FlowSteps({ current }: { current: number }) {
   return (
     <ol className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm" aria-label="Booking steps">
@@ -18,15 +17,14 @@ export function FlowSteps({ current }: { current: number }) {
         const done = i < current;
         const active = i === current;
         return (
-          <li key={s.href} className="flex items-center gap-2">
-            <Link
-              href={s.href}
+          <li key={s.key} className="flex items-center gap-2">
+            <span
               aria-current={active ? "step" : undefined}
               className={cx(
-                "inline-flex items-center gap-2 rounded-full px-3 py-1 transition",
+                "inline-flex items-center gap-2 rounded-full px-3 py-1",
                 active && "bg-surface font-bold text-brand",
-                done && "text-white hover:bg-white/10",
-                !active && !done && "text-white/60 hover:text-white",
+                done && "text-white",
+                !active && !done && "text-white/50",
               )}
             >
               <span
@@ -40,7 +38,7 @@ export function FlowSteps({ current }: { current: number }) {
                 {done ? <Check className="size-3" strokeWidth={3} /> : i + 1}
               </span>
               {s.label}
-            </Link>
+            </span>
             {i < STEPS.length - 1 && <span className="h-px w-6 bg-white/40" aria-hidden />}
           </li>
         );

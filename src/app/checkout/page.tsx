@@ -8,11 +8,11 @@ import { AirlineBadge } from "@/components/FlightCard";
 import { EmptyState, FlowBand } from "@/components/FlowBand";
 import { Card, cx, GhostButton, HashText, Pill, PrimaryButton, SourceTag, Spinner } from "@/components/ui";
 import { newBooking, STEP_META } from "@/lib/booking";
-import { ADDRESSES, explorerAddressUrl, fakeHash, fakePnr, getChain, liveChain, shortAddr, type ChainStatus } from "@/lib/chain";
+import { explorerAddressUrl, fakeHash, fakePnr, liveChain, shortAddr, type ChainStatus } from "@/lib/chain";
 import { checkOffer, rankOffers } from "@/lib/gate";
 import { formatDateLong, usd } from "@/lib/mandate";
-import { DEMO_OFFERS, formatDuration } from "@/lib/offers";
-import { liveSession, useDemo } from "@/lib/store";
+import { OFFERS, formatDuration } from "@/lib/offers";
+import { liveSession, useApp } from "@/lib/store";
 import type { Booking, BookingStep, BookingStepKey, ChainTx } from "@/lib/types";
 
 const ACTOR_LABEL = { merchant: "Merchant", chain: "Chain", agent: "Agent", gate: "Gate" } as const;
@@ -42,18 +42,19 @@ function failedTx(tx: ChainTx): Partial<BookingStep> {
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { state, ready, update, wait, latest, addTx } = useDemo();
+  const { state, ready, update, wait, latest, addTx } = useApp();
   const booking = state.booking;
-  const offer = DEMO_OFFERS.find((o) => o.id === booking?.offerId);
+  const offer = OFFERS.find((o) => o.id === booking?.offerId);
   const releaseRef = useRef<ChainTx | null>(null);
   const [stay, setStay] = useState(false);
+  /** Bumped by "Try again" so the runner starts over from the failed step. */
+  const [attempt, setAttempt] = useState(0);
   const [live, setLive] = useState<ChainStatus | undefined>();
   const liveRef = useRef<ChainStatus | undefined>(undefined);
-  const escrowAddr = state.mode === "live" ? live?.escrow : ADDRESSES.escrow;
+  const escrowAddr = live?.escrow;
 
-  // Live: the deployed FlightEscrow address for the sidebar (public data only).
+  // The deployed FlightEscrow address for the sidebar (public data only).
   useEffect(() => {
-    if (state.mode !== "live") return;
     let cancelled = false;
     liveChain.status().then((st) => {
       liveRef.current = st;
@@ -62,7 +63,7 @@ export default function CheckoutPage() {
     return () => {
       cancelled = true;
     };
-  }, [state.mode]);
+  }, []);
 
   function patchBooking(fn: (b: Booking) => Booking) {
     update((s) => (s.booking ? { ...s, booking: fn(s.booking) } : s));
@@ -71,14 +72,10 @@ export default function CheckoutPage() {
     patchBooking((b) => ({ ...b, steps: b.steps.map((st) => (st.key === key ? { ...st, ...patch } : st)) }));
   }
 
-  // A mandate signed in the other mode never drives this mode's chain steps (D-25).
-  // A booking finishing in Simulated mode after a Live failure is not a mismatch (D-26).
-  const modeMismatch = !!state.signed && (state.signed.mode ?? "simulated") !== state.mode && !booking?.fallback;
-
   useEffect(() => {
-    if (!ready || !booking || booking.status !== "running" || !offer || modeMismatch) return;
+    if (!ready || !booking || booking.status !== "running" || !offer) return;
     let cancelled = false;
-    const chain = getChain(latest().mode);
+    const chain = liveChain;
 
     function quoteInput() {
       const s = latest();
@@ -89,7 +86,6 @@ export default function CheckoutPage() {
     function refunded(amount: number, patch: Partial<BookingStep>) {
       update((st) => ({
         ...st,
-        scenario: "normal",
         spentUsd: Math.max(0, st.spentUsd - amount),
         refundedUsd: st.refundedUsd + amount,
         booking: st.booking
@@ -107,7 +103,7 @@ export default function CheckoutPage() {
     async function recover(key: BookingStepKey): Promise<"next" | "stop" | undefined> {
       const s = latest();
       const b = s.booking!;
-      if (s.mode !== "live" || !b.bookingId || !RECOVERABLE.includes(key)) return undefined;
+      if (!b.bookingId || !RECOVERABLE.includes(key)) return undefined;
       const r = await chain.bookingState({ bookingId: b.bookingId });
       if (cancelled) return "stop";
       if (!r.ok) {
@@ -209,7 +205,7 @@ export default function CheckoutPage() {
               ...(cap.source === "live" ? { source: "live" as const, readResult: cap.readResult } : {}),
               at: Date.now(),
             });
-            update((st) => ({ ...st, scenario: "normal", booking: st.booking ? { ...st.booking, status: "blocked" } : st.booking }));
+            update((st) => ({ ...st, booking: st.booking ? { ...st.booking, status: "blocked" } : st.booking }));
             return "stop";
           }
           setStep(key, { status: "done", detail: v.checks.map((c) => c.detail).join(" · "), at: Date.now() });
@@ -217,30 +213,24 @@ export default function CheckoutPage() {
         }
         case "lock": {
           const tx = await chain.lockFunds({ offerId: offer!.id, amountUsd: b.quotedPriceUsd ?? b.priceUsd, bookingId: b.bookingId, session: liveSession(latest()) });
-          if (tx.source === "live") {
-            if (!tx.ok) {
-              setStep(key, failedTx(tx));
-              return "stop";
-            }
-            addTx(tx);
-            update((st) => ({ ...st, spentUsd: st.spentUsd + (b.quotedPriceUsd ?? b.priceUsd) }));
-            const escrow = liveRef.current?.escrow ?? "FlightEscrow";
-            setStep(key, { status: "done", detail: `${b.priceQor ?? "?"} QOR from your budget in ${shortAddr(escrow, 8, 4)}, locked for this booking`, msg: tx.msg, ...txStep(tx), at: Date.now() });
-            return "next";
+          if (!tx.ok) {
+            setStep(key, failedTx(tx));
+            return "stop";
           }
           addTx(tx);
           update((st) => ({ ...st, spentUsd: st.spentUsd + (b.quotedPriceUsd ?? b.priceUsd) }));
-          setStep(key, { status: "done", detail: `${b.quotedPriceUsd ?? b.priceUsd} fUSD → ${shortAddr(ADDRESSES.escrow, 8, 4)}`, ...txStep(tx), at: Date.now() });
+          const escrow = liveRef.current?.escrow ?? "FlightEscrow";
+          setStep(key, { status: "done", detail: `${b.priceQor ?? "?"} QOR from your budget in ${shortAddr(escrow, 8, 4)}, locked for this booking`, msg: tx.msg, ...txStep(tx), at: Date.now() });
           return "next";
         }
         case "order": {
           if (b.scenario === "order_fail") {
-            // The refund runs as its own step, so a reload or "Finish in Simulated mode" can resume it.
+            // The refund runs as its own step, so a reload can resume it.
             setStep(key, { status: "failed", detail: "Duffel: offer_no_longer_available (sold out)", at: Date.now() });
             patchBooking((bk) => ({ ...bk, steps: [...bk.steps.filter((st) => st.status !== "pending"), { key: "refund", status: "pending" }] }));
             return "next";
           }
-          setStep(key, { status: "done", detail: `Duffel order ord_${fakeHash().slice(2, 14)} created (test mode)`, at: Date.now() });
+          setStep(key, { status: "done", detail: `Airline order ord_${fakeHash().slice(2, 14)} created (Duffel sandbox)`, at: Date.now() });
           return "next";
         }
         case "refund": {
@@ -248,7 +238,7 @@ export default function CheckoutPage() {
           const r = await chain.cancelBooking({ offerId: offer!.id, amountUsd: amount, bookingId: b.bookingId, session: liveSession(latest()) });
           if (cancelled) return "stop";
           const tx = r.tx;
-          if (tx.source === "live" && !tx.ok) {
+          if (!tx.ok) {
             // The fare stays locked; the failure callout shows the bookingId and when it refunds (D-26).
             setStep(key, { ...failedTx(tx), actor: "merchant" });
             return "stop";
@@ -256,12 +246,8 @@ export default function CheckoutPage() {
           addTx(tx);
           // Live: the merchant signed the CancelProof, the agent EOA submitted cancel() (D-19),
           // then one balance read of the refund address shows the money is back (D-18, D-10).
-          const detail =
-            tx.source === "live"
-              ? `${b.priceQor ?? "?"} QOR back to your budget in FlightEscrow (${shortAddr(r.refundTo ?? "", 8, 4)}) · submitted by agent · ${r.balanceQor ? `budget now ${r.balanceQor}` : (r.readError ?? "budget not read")}`
-              : `${amount} fUSD back to ${shortAddr(ADDRESSES.owner, 8, 4)}`;
-          const liveFields: Partial<BookingStep> = tx.source === "live" ? { actor: "merchant", msg: "Refunded · FlightEscrow.cancel()", readResult: r.readResult } : {};
-          refunded(amount, { status: "done", detail, ...liveFields, ...txStep(tx), at: Date.now() });
+          const detail = `${b.priceQor ?? "?"} QOR back to your budget in FlightEscrow (${shortAddr(r.refundTo ?? "", 8, 4)}) · submitted by agent · ${r.balanceQor ? `budget now ${r.balanceQor}` : (r.readError ?? "budget not read")}`;
+          refunded(amount, { status: "done", detail, actor: "merchant", msg: "Refunded · FlightEscrow.cancel()", readResult: r.readResult, ...txStep(tx), at: Date.now() });
           return "stop";
         }
         case "ticket": {
@@ -274,30 +260,23 @@ export default function CheckoutPage() {
           const pnr = latest().booking?.pnr ?? "";
           const r = await chain.confirmTicket({ offerId: offer!.id, amountUsd: b.quotedPriceUsd ?? b.priceUsd, bookingId: b.bookingId, pnr, session: liveSession(latest()) });
           const tx = r.proof;
-          if (tx.source === "live") {
-            // The merchant signs the TicketProof; the agent's EOA only submits it (D-19).
-            if (!tx.ok) {
-              setStep(key, { ...failedTx(tx), actor: "merchant" });
-              return "stop";
-            }
-            releaseRef.current = r.release;
-            addTx(tx);
-            patchBooking((bk) => ({ ...bk, proofSigPreview: r.sigPreview }));
-            setStep(key, {
-              status: "done",
-              detail: `ML-DSA-87 signature ${r.sigBytes?.toLocaleString() ?? "?"} bytes · verified on-chain by confirmTicket() · submitted by agent`,
-              actor: "merchant",
-              msg: "FlightEscrow.confirmTicket()",
-              ...txStep(tx),
-              at: Date.now(),
-            });
-            return "next";
+          // The merchant signs the TicketProof; the agent's EOA only submits it (D-19).
+          if (!tx.ok) {
+            setStep(key, { ...failedTx(tx), actor: "merchant" });
+            return "stop";
           }
           releaseRef.current = r.release;
           addTx(tx);
           patchBooking((bk) => ({ ...bk, proofSigPreview: r.sigPreview }));
-          setStep(key, { status: r.verified ? "done" : "failed", detail: `ML-DSA-87 signature ${r.sigBytes?.toLocaleString()} bytes · pqcVerify → ${r.verified}`, ...txStep(tx), at: Date.now() });
-          return r.verified ? "next" : "stop";
+          setStep(key, {
+            status: "done",
+            detail: `ML-DSA-87 signature ${r.sigBytes?.toLocaleString() ?? "?"} bytes · verified on-chain by confirmTicket() · submitted by agent`,
+            actor: "merchant",
+            msg: "FlightEscrow.confirmTicket()",
+            ...txStep(tx),
+            at: Date.now(),
+          });
+          return "next";
         }
         case "release": {
           // The payout is the `Released` event of the confirmTicket() tx sent in the proof step.
@@ -318,10 +297,7 @@ export default function CheckoutPage() {
                       ? {
                           ...x,
                           status: "done",
-                          detail:
-                            shown?.source === "live"
-                              ? `${b.priceQor ?? "?"} QOR → merchant ${shortAddr(liveRef.current?.addresses?.merchant.account.evm ?? "", 8, 4)} · same tx as the ticket proof`
-                              : `${b.quotedPriceUsd ?? b.priceUsd} fUSD → ${shortAddr(ADDRESSES.merchant, 8, 4)}`,
+                          detail: `${b.priceQor ?? "?"} QOR → merchant ${shortAddr(liveRef.current?.addresses?.merchant.account.evm ?? "", 8, 4)} · same tx as the ticket proof`,
                           hash: shown?.hash,
                           source: shown?.source,
                           explorerUrl: shown?.explorerUrl,
@@ -359,9 +335,9 @@ export default function CheckoutPage() {
     return () => {
       cancelled = true;
     };
-    // Restart the runner only when a different booking starts, or it finishes in Simulated mode.
+    // Restart the runner only when a different booking starts, or the owner tries a failed step again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, booking?.offerId, booking?.status === "running", modeMismatch, state.mode]);
+  }, [ready, booking?.offerId, booking?.status === "running", attempt]);
 
   useEffect(() => {
     if (booking?.status !== "succeeded" || stay) return;
@@ -370,20 +346,6 @@ export default function CheckoutPage() {
   }, [booking?.status, stay, router]);
 
   if (!ready) return null;
-  if (modeMismatch) {
-    const label = state.mode === "live" ? "Live" : "Simulated";
-    return (
-      <>
-        <FlowBand current={3} title="Gate check" />
-        <EmptyState
-          title={`Re-sign your mandate in ${label} mode`}
-          body={`Your mandate was signed in ${state.mode === "live" ? "Simulated" : "Live"} mode. Sign it again before the agent books in ${label} mode.`}
-          href="/mandate"
-          cta="Sign the mandate again"
-        />
-      </>
-    );
-  }
   if (!booking || !offer || !state.signed) {
     return (
       <>
@@ -395,36 +357,27 @@ export default function CheckoutPage() {
 
   const m = state.draft;
   const price = booking.quotedPriceUsd ?? booking.priceUsd;
-  const alternative = rankOffers(DEMO_OFFERS, m).passed.find((o) => o.id !== offer.id);
+  const alternative = rankOffers(OFFERS, m).passed.find((o) => o.id !== offer.id);
   const locked = booking.steps.find((s) => s.key === "lock")?.status === "done";
   const liveDone = (key: BookingStepKey) => booking.steps.some((s) => s.key === key && s.status === "done" && s.source === "live" && !!s.hash);
-  // A Live step failed (timeout, RPC error, revert): no silent fallback, the presenter decides (D-26).
-  // The order step's Duffel failure is a scenario, not a Live failure.
-  const liveFailed = state.mode === "live" && booking.status === "running" ? booking.steps.find(stopsRun) : undefined;
+  // A step failed (timeout, RPC error, revert): nothing is resent until the owner asks (D-26).
+  // The order step's Duffel failure is handled by the refund step, not here.
+  const liveFailed = booking.status === "running" ? booking.steps.find(stopsRun) : undefined;
   // book() succeeded on diana but neither payout nor refund did: the QOR waits in FlightEscrow.
-  const stuckInEscrow = liveDone("lock") && !liveDone("proof") && !liveDone("refund") && (!!liveFailed || !!booking.fallback);
+  const stuckInEscrow = liveDone("lock") && !liveDone("proof") && !liveDone("refund") && !!liveFailed;
 
-  /** Switch to Simulated and run on from the failed step; steps already on-chain keep "Live tx". */
-  function finishSimulated() {
-    update((s) => {
-      const b = s.booking;
-      const failed = b?.steps.find(stopsRun);
-      if (!b || !failed) return s;
-      return {
-        ...s,
-        mode: "simulated",
-        booking: {
-          ...b,
-          fallback: { step: failed.key, detail: failed.detail },
-          steps: b.steps.map((st) => (st.key === failed.key ? { key: st.key, status: "pending" } : st)),
-        },
-      };
-    });
+  /**
+   * Run the failed step again. It restarts as "running", so a step that broadcasts first asks
+   * diana whether its tx already landed (the reload path, D-28) instead of sending it twice.
+   */
+  function tryAgain() {
+    patchBooking((b) => ({ ...b, steps: b.steps.map((st) => (stopsRun(st) ? { key: st.key, status: RECOVERABLE.includes(st.key) ? "running" : "pending" } : st)) }));
+    setAttempt((n) => n + 1);
   }
 
   function retryWith(o: typeof offer) {
     if (!o) return;
-    update((s) => ({ ...s, booking: newBooking(o, s.scenario) }));
+    update((s) => ({ ...s, booking: newBooking(o, "normal") }));
   }
 
   function searchAgain() {
@@ -454,22 +407,13 @@ export default function CheckoutPage() {
             </Callout>
           )}
           {liveFailed && (
-            <Callout tone="warn" icon={<AlertTriangle className="size-6" />} title={`Live step failed: ${STEP_META[liveFailed.key].title}`}>
-              <p>
-                {liveFailed.detail ?? "failed"}. Nothing was sent again and nothing switched to Simulated on its own.
-              </p>
+            <Callout tone="warn" icon={<AlertTriangle className="size-6" />} title={`Couldn't complete: ${STEP_META[liveFailed.key].title}`}>
+              <p>{liveFailed.detail ?? "failed"}. Nothing was sent again.</p>
               {stuckInEscrow && <EscrowNotice bookingId={booking.bookingId} />}
               <div className="mt-4 flex flex-wrap gap-3">
-                <PrimaryButton onClick={finishSimulated}>Finish in Simulated mode</PrimaryButton>
+                <PrimaryButton onClick={tryAgain}>Try again</PrimaryButton>
+                {!liveDone("lock") && <GhostButton onClick={searchAgain}>Back to search</GhostButton>}
               </div>
-            </Callout>
-          )}
-          {booking.fallback && (
-            <Callout tone="warn" icon={<AlertTriangle className="size-6" />} title="Finished in Simulated mode">
-              <p>
-                {STEP_META[booking.fallback.step].title} failed on diana{booking.fallback.detail ? ` (${booking.fallback.detail})` : ""}. From that step on, steps are simulated; steps tagged “Live tx” are on-chain.
-              </p>
-              {stuckInEscrow && <EscrowNotice bookingId={booking.bookingId} />}
             </Callout>
           )}
           {booking.status === "refunded" && (
@@ -513,8 +457,6 @@ export default function CheckoutPage() {
                         {st.status === "done" && realCrypto && <SourceTag kind="crypto" />}
                         {st.source === "live" && (st.status === "done" || (st.status === "failed" && st.readResult && !st.hash)) && <SourceTag kind={st.hash ? "live-tx" : "live-read"} />}
                         {st.status === "done" && st.source === "live" && st.hash && st.readResult && <SourceTag kind="live-read" />}
-                        {/* A booking that mixes both: say which txs were simulated (D-26). */}
-                        {st.status === "done" && booking.fallback && st.source === "simulated" && st.hash && <SourceTag kind="simulated" />}
                       </div>
                       {msg && <p className="font-mono text-xs text-muted">{msg}</p>}
                       {st.detail && <p className={cx("mt-1 text-sm", st.status === "failed" ? "text-block" : "text-ink-2")}>{st.detail}</p>}
@@ -565,7 +507,7 @@ export default function CheckoutPage() {
           <Card className="p-5">
             <p className="mb-3 text-sm font-bold text-muted">Budget</p>
             <Budget max={m.maxFareUsd} used={booking.status === "refunded" ? 0 : locked ? price : 0} pending={!locked ? price : 0} />
-            <p className="mt-3 text-xs text-ink-2">Only your ML-DSA-87 key can raise the cap.</p>
+            <p className="mt-3 text-xs text-ink-2">Only you can raise the cap, in your QoreX wallet.</p>
           </Card>
 
           <Card className="space-y-3 p-5 text-sm">
@@ -573,7 +515,7 @@ export default function CheckoutPage() {
               <Lock className="size-4 text-pq" /> Security
             </p>
             <p className="text-ink">The merchant gets your passport as ML-KEM-1024 ciphertext. The agent never sees it.</p>
-            {/* Live shows the deployed FlightEscrow from the server config, never the placeholder (D-02, D-21). */}
+            {/* The deployed FlightEscrow from the server config, never a placeholder (D-02, D-21). */}
             {escrowAddr ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-ink-2">
@@ -597,9 +539,7 @@ export default function CheckoutPage() {
               </div>
             )}
             <p className="text-xs text-muted">
-              {state.mode === "live"
-                ? "Live on diana: steps tagged “Live tx” are real transactions; signatures are real."
-                : "FlightEscrow is deployed on diana; the tx hashes on this page are simulated. Signatures are real."}{" "}
+              Steps tagged “Live tx” are transactions on diana; every signature is checked on-chain.{" "}
               <Link href="/ticket#proofs" className="text-brand hover:underline">
                 All proofs
               </Link>

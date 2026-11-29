@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import { GateBar } from "@/components/GateBar";
 import { Header } from "@/components/Header";
-import { PresenterPanel } from "@/components/PresenterPanel";
-import { DemoProvider } from "@/lib/store";
+import { Footer } from "@/components/Footer";
+import { AppProvider } from "@/lib/store";
 import "./globals.css";
 
 const inter = Inter({
@@ -33,12 +33,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${mono.variable} ${grotesk.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
-        <DemoProvider>
+        <AppProvider>
           <Header />
           <GateBar />
           <div className="flex-1">{children}</div>
-          <PresenterPanel />
-        </DemoProvider>
+          <Footer />
+        </AppProvider>
       </body>
     </html>
   );

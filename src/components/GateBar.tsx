@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { ShieldCheck, ShieldOff } from "lucide-react";
 import { formatExpiry, formatRange, usd } from "@/lib/mandate";
-import { useDemo } from "@/lib/store";
+import { useApp } from "@/lib/store";
 import { cx } from "./ui";
 
 /** Always-visible summary of the signed mandate, so the gate stays on screen during the whole flow. */
 export function GateBar() {
-  const { state } = useDemo();
+  const { state } = useApp();
   const { signed, draft: m, spentUsd, revoked } = state;
   if (!signed) return null;
   const pct = Math.min(100, Math.round((spentUsd / m.maxFareUsd) * 100));
@@ -35,8 +35,8 @@ export function GateBar() {
         <span className="text-muted">
           Expires <span className="tabular text-ink">{formatExpiry(m.expiresAt)}</span>
         </span>
-        <Link href="/drill" className="ml-auto font-medium text-brand hover:underline">
-          What if the agent key leaks?
+        <Link href="/mandate" className="ml-auto font-medium text-brand hover:underline">
+          Manage mandate
         </Link>
       </div>
     </div>

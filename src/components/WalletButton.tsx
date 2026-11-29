@@ -2,27 +2,25 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LogOut, Wallet } from "lucide-react";
-import { ADDRESSES, CHAIN, liveOwner, shortAddr, type OwnerState } from "@/lib/chain";
+import { CHAIN, liveOwner, shortAddr, type OwnerState } from "@/lib/chain";
 import { connectQorex, QOREX_INSTALL_URL, WalletUnavailable } from "@/lib/qorex";
-import { useDemo } from "@/lib/store";
-import { cx } from "./ui";
+import { useApp } from "@/lib/store";
 
 /** How often the connected owner's balance and budget are read again. */
 const REFRESH_MS = 30_000;
 
 /**
- * The header's wallet. Simulated: the demo account. Live: "Connect QoreX", then the owner's
- * account, its QOR balance and the budget held for FlyGate's agent, read from diana.
+ * The header's wallet: "Connect QoreX", then the owner's account, its QOR balance and the
+ * budget held for FlyGate's agent, read from diana.
  */
 export function WalletButton() {
-  const { state, update } = useDemo();
+  const { state, update } = useApp();
   const [error, setError] = useState<{ text: string; install?: boolean } | undefined>();
   const [busy, setBusy] = useState(false);
   const [account, setAccount] = useState<OwnerState | undefined>();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const live = state.mode === "live";
-  const wallet = live ? state.wallet : undefined;
+  const wallet = state.wallet;
 
   const refresh = useCallback(async () => {
     if (!wallet) return;
@@ -64,16 +62,6 @@ export function WalletButton() {
     setOpen(false);
     setAccount(undefined);
     update((s) => ({ ...s, wallet: undefined }));
-  }
-
-  if (!live) {
-    const signed = Boolean(state.signed);
-    return (
-      <span className={cx("inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium", signed ? "bg-brand-50 text-brand" : "bg-canvas text-ink-2")}>
-        <Wallet className="size-4" />
-        {signed ? shortAddr(ADDRESSES.owner, 7, 4) : "Wallet not connected"}
-      </span>
-    );
   }
 
   if (!wallet) {

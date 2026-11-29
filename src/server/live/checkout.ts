@@ -20,7 +20,7 @@ import {
   type TicketProof,
 } from "@/lib/escrow";
 import { usd } from "@/lib/mandate";
-import { DEMO_OFFERS, PRICE_CHANGE_USD } from "@/lib/offers";
+import { OFFERS, PRICE_CHANGE_USD } from "@/lib/offers";
 import type { Cabin, ChainTx, Mandate, Offer, Scenario } from "@/lib/types";
 import type { Hex, ServerChain } from "./chain";
 import { createCancelStep } from "./cancel";
@@ -87,7 +87,7 @@ export type CheckoutResponse = CheckoutQuote | QuoteCheck | ChainTx | TicketProo
 // ------------------------------------------------------------------ parsing
 
 export function parseOffer(raw: unknown): Offer {
-  const offer = typeof raw === "string" ? DEMO_OFFERS.find((o) => o.id === raw) : undefined;
+  const offer = typeof raw === "string" ? OFFERS.find((o) => o.id === raw) : undefined;
   if (!offer) throw new BadRequest("offerId is not a demo offer");
   return offer;
 }

@@ -1,19 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Siren } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, CheckCircle2, Wallet } from "lucide-react";
 import { AirlineBadge } from "@/components/FlightCard";
 import { EmptyState, FlowBand } from "@/components/FlowBand";
-import { Card, cx, HashText, SourceTag } from "@/components/ui";
+import { Card, cx, GhostButton, HashText, SourceTag } from "@/components/ui";
 import { STEP_META } from "@/lib/booking";
 import { CABIN_LABEL, formatDateLong, usd } from "@/lib/mandate";
-import { DEMO_OFFERS, formatDuration } from "@/lib/offers";
-import { useDemo } from "@/lib/store";
+import { OFFERS, formatDuration } from "@/lib/offers";
+import { useApp } from "@/lib/store";
 
 export default function TicketPage() {
-  const { state, ready } = useDemo();
+  const router = useRouter();
+  const { state, ready, reset } = useApp();
   const booking = state.booking;
-  const offer = DEMO_OFFERS.find((o) => o.id === booking?.offerId);
+  const offer = OFFERS.find((o) => o.id === booking?.offerId);
 
   if (!ready) return null;
   if (!booking || booking.status !== "succeeded" || !offer || !state.signed) {
@@ -30,16 +32,15 @@ export default function TicketPage() {
   const step = (k: string) => booking.steps.find((s) => s.key === k);
   const stepHash = (k: string) => step(k)?.hash ?? "";
   /** A chain row is real only when its own tx is a Live tx with a hash (D-21). */
-  const isLive = (k: string) => step(k)?.source === "live" && !!step(k)?.hash;
-  const anyLive = isLive("lock") || isLive("release");
+  const mandateTx = state.txs.find((t) => t.kind === "owner" && t.ok && t.hash === state.signed?.sigPreview);
 
   const proofs = [
-    { label: "Mandate hash", note: "SHA-256 of your rules", value: state.signed.hash, real: true },
-    { label: "Your signature", note: `ML-DSA-87 · ${state.signed.sigBytes.toLocaleString()} bytes`, value: state.signed.sigPreview, real: true },
+    { label: "Mandate hash", note: "Your rules, stored in FlightEscrow", value: state.signed.hash, real: true },
+    { label: "Your signature", note: `QoreX tx · secp256k1 + ML-DSA-87`, value: state.signed.sigPreview, real: false, explorerUrl: mandateTx?.explorerUrl },
     { label: "Quote signature", note: "ML-DSA-87, checked by pqcVerify", value: booking.quoteSigPreview ?? "", real: true },
-    { label: "Escrow payment", note: "FlightEscrow.book()", value: stepHash("lock"), real: false, live: isLive("lock"), explorerUrl: step("lock")?.explorerUrl },
+    { label: "Escrow payment", note: "FlightEscrow.book()", value: stepHash("lock"), real: false, explorerUrl: step("lock")?.explorerUrl },
     { label: "Ticket proof", note: "ML-DSA-87, checked before payout", value: booking.proofSigPreview ?? "", real: true },
-    { label: "Payout", note: STEP_META.release.msg!, value: stepHash("release"), real: false, live: isLive("release"), explorerUrl: step("release")?.explorerUrl },
+    { label: "Payout", note: STEP_META.release.msg!, value: stepHash("release"), real: false, explorerUrl: step("release")?.explorerUrl },
     { label: "Passport ciphertext", note: `ML-KEM-1024 · ${state.passenger?.kemCiphertextBytes.toLocaleString()} bytes`, value: `0x${state.passenger?.preview ?? ""}`, real: true },
   ];
 
@@ -87,7 +88,7 @@ export default function TicketPage() {
                 <Field k="Cabin" v={CABIN_LABEL[offer.cabin]} />
                 <Field k="Baggage" v={offer.baggage} />
               </dl>
-              <p className="text-xs text-muted">Duffel test-mode order. Same flow as a live booking.</p>
+              <p className="text-xs text-muted">Issued through the Duffel sandbox on the diana testnet.</p>
             </div>
             <div className="pass-notch flex flex-col items-center justify-center gap-3 border-t-2 border-dashed border-line bg-brand-50/60 p-6 md:border-t-0 md:border-l-2">
               <p className="text-xs font-bold tracking-[0.14em] text-muted uppercase">Booking ref</p>
@@ -100,11 +101,7 @@ export default function TicketPage() {
           <Card id="proofs" className="overflow-hidden">
             <div className="border-b border-line px-6 py-4">
               <h2 className="text-lg font-bold text-ink">Proofs</h2>
-              <p className="text-sm text-muted">
-                {anyLive
-                  ? "Signatures and encryption are computed for real. Rows tagged “Live tx · diana” are transactions on the diana testnet; the rest are simulated."
-                  : "Signatures and encryption are computed for real. Chain transactions are simulated in this demo."}
-              </p>
+              <p className="text-sm text-muted">Every step of this booking, verifiable on the diana explorer.</p>
             </div>
             <ul className="divide-y divide-line">
               {proofs.map((p) => (
@@ -114,7 +111,7 @@ export default function TicketPage() {
                     <p className="text-xs text-muted">{p.note}</p>
                   </div>
                   <HashText value={p.value} head={18} tail={6} className="justify-self-start" explorerUrl={"explorerUrl" in p ? p.explorerUrl : undefined} />
-                  <SourceTag kind={p.real ? "crypto" : "live" in p && p.live ? "live-tx" : "simulated"} />
+                  <SourceTag kind={p.real ? "crypto" : "live-tx"} />
                 </li>
               ))}
             </ul>
@@ -128,7 +125,7 @@ export default function TicketPage() {
               <Row k="Fare" v={usd(price)} strong />
               <Row k="Your cap" v={usd(m.maxFareUsd)} />
               <Row k="Under cap by" v={usd(m.maxFareUsd - price)} />
-              <Row k="Paid via" v="fUSD escrow" />
+              <Row k="Paid via" v={booking.priceQor ? `${booking.priceQor} QOR · FlightEscrow` : "FlightEscrow"} />
             </div>
           </Card>
           <Card className="p-5">
@@ -138,16 +135,24 @@ export default function TicketPage() {
             </p>
             <p className="mt-1 text-sm text-ink-2">Used up. The agent can&apos;t buy another one.</p>
           </Card>
-          <div className={cx("rounded-2xl border border-block/25 bg-gradient-to-br from-block/15 to-night p-5 text-white shadow-card")}>
-            <p className="inline-flex items-center gap-2 text-sm font-bold text-[#ff8a7a]">
-              <Siren className="size-4" /> Next
+          <Card className="space-y-3 p-5">
+            <p className="inline-flex items-center gap-2 text-sm font-bold text-muted">
+              <Wallet className="size-4" /> What&apos;s next
             </p>
-            <p className="mt-2 text-lg font-bold">What if the agent&apos;s key gets stolen?</p>
-            <p className="mt-1 text-sm text-white/70">Attack with the leaked key, and a quantum computer.</p>
-            <Link href="/drill" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-block px-4 py-2.5 text-sm font-bold text-white shadow-[0_0_24px_-6px_var(--color-block)] hover:bg-block/90">
-              Start breach drill <ArrowRight className="size-4" />
+            <p className="text-sm text-ink-2">Close your mandate to withdraw the unspent budget to your wallet. Your ticket stays valid.</p>
+            <Link href="/mandate" className="inline-flex items-center gap-2 text-sm font-bold text-brand hover:underline">
+              Close mandate <ArrowRight className="size-4" />
             </Link>
-          </div>
+            <GhostButton
+              className="w-full"
+              onClick={() => {
+                reset();
+                router.push("/");
+              }}
+            >
+              Book another trip
+            </GhostButton>
+          </Card>
         </aside>
       </div>
     </>

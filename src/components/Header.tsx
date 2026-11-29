@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useDemo } from "@/lib/store";
+import { type AppState, useApp } from "@/lib/store";
 import { cx } from "./ui";
 import { WalletButton } from "./WalletButton";
 
@@ -24,16 +24,18 @@ export function Logo({ light = false }: { light?: boolean }) {
   );
 }
 
-const NAV = [
-  { href: "/", label: "Book" },
-  { href: "/mandate", label: "Mandate" },
-  { href: "/ticket", label: "Ticket" },
-  { href: "/drill", label: "Breach drill" },
-];
+/** Where "My trip" leads: the furthest step this session has reached. */
+function tripHref(state: AppState): string | undefined {
+  if (!state.signed) return undefined;
+  if (!state.booking) return "/mandate";
+  return state.booking.status === "succeeded" ? "/ticket" : "/checkout";
+}
 
 export function Header() {
   const pathname = usePathname();
-  const { state } = useDemo();
+  const { state } = useApp();
+  const trip = tripHref(state);
+  const nav = [{ href: "/", label: "Book" }, ...(trip ? [{ href: trip, label: "My trip" }] : []), { href: "/#how", label: "How it works" }];
 
   return (
     <header className="sticky top-0 z-40 border-b border-white/5 bg-canvas/70 backdrop-blur-xl">
@@ -42,9 +44,9 @@ export function Header() {
           <Logo />
         </Link>
         <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <Link
-              key={n.href}
+              key={n.label}
               href={n.href}
               className={cx(
                 "rounded-lg px-3 py-2 text-sm font-medium transition",
@@ -56,16 +58,12 @@ export function Header() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-3 text-sm">
-          {state.mode === "live" && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-pass-50 px-2.5 py-1 text-xs font-bold text-pass" title="On-chain steps are sent to the QoreChain diana testnet">
-              <span className="size-1.5 rounded-full bg-pass" />
-              Live · diana
-            </span>
-          )}
-          <span className="hidden items-center gap-2 rounded-full border border-line bg-surface/60 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-ink-2 sm:inline-flex">
+          <span
+            className="hidden items-center gap-2 rounded-full border border-line bg-surface/60 px-3 py-1.5 font-mono text-[11px] tracking-wider text-ink-2 uppercase sm:inline-flex"
+            title="Every booking step is a transaction on the QoreChain diana testnet"
+          >
             <span className="size-2 animate-pulse rounded-full bg-pass shadow-[0_0_8px_var(--color-pass)]" />
-            QoreChain testnet
-            {state.mode !== "live" && <span className="text-muted">· demo mode</span>}
+            diana testnet
           </span>
           <WalletButton />
         </div>

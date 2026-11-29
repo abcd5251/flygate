@@ -3,20 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeftRight, ArrowRight, CalendarDays, KeyRound, Plane, ShieldCheck, Siren, Sparkles, Ticket, User } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, CalendarDays, KeyRound, ShieldCheck, Sparkles, Ticket, User } from "lucide-react";
 import { DepartureBoard } from "@/components/DepartureBoard";
-import { SideNav } from "@/components/SideNav";
-import { Card, cx, GhostButton, Pill, PrimaryButton } from "@/components/ui";
+import { Card, GhostButton, Pill, PrimaryButton } from "@/components/ui";
 import { CABIN_LABEL, EXAMPLE_INTENT, formatDateLong, formatExpiry, mandateRules, parseIntent, PLACES, usd } from "@/lib/mandate";
-import { useDemo } from "@/lib/store";
+import { useApp } from "@/lib/store";
 import type { Cabin, Mandate } from "@/lib/types";
 
-const TABS = [
-  { href: "/", label: "Flights", icon: Plane },
-  { href: "/mandate", label: "Mandate", icon: ShieldCheck },
-  { href: "/ticket", label: "Ticket", icon: Ticket },
-  { href: "/drill", label: "Breach drill", icon: Siren },
-];
 
 function dayBefore(iso: string) {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -26,7 +19,7 @@ function dayBefore(iso: string) {
 
 export default function HomePage() {
   const router = useRouter();
-  const { state, update } = useDemo();
+  const { state, update, reset } = useApp();
   const m = state.draft;
   const [chips, setChips] = useState<string[]>([]);
   const locked = Boolean(state.signed);
@@ -45,12 +38,8 @@ export default function HomePage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-[1440px] gap-8 px-4 py-6 lg:px-8">
-      <aside className="hidden w-52 shrink-0 lg:block">
-        <SideNav />
-      </aside>
-
-      <main className="min-w-0 flex-1 space-y-12 pb-24">
+    <div className="mx-auto max-w-[1240px] px-4 py-6 lg:px-8">
+      <main className="min-w-0 space-y-12 pb-12">
         <section className="hero-band relative overflow-hidden rounded-3xl px-5 pt-10 pb-52 text-center md:px-10 md:pt-14">
           <HeroDecor />
           <p className="relative mx-auto inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-[11px] tracking-[0.18em] text-ink-2 uppercase backdrop-blur">
@@ -83,27 +72,8 @@ export default function HomePage() {
         </section>
 
         <Card className="glow-border relative mx-auto -mt-44 max-w-5xl bg-surface/90 p-0 backdrop-blur-xl">
-          <div className="flex justify-center px-4 pt-5"><div className="inline-flex gap-1 rounded-2xl border border-line bg-canvas/70 p-1">
-            {TABS.map((t, i) => {
-              const Icon = t.icon;
-              return (
-                <Link
-                  key={t.href}
-                  href={t.href}
-                  className={cx(
-                    "flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap transition md:px-4 md:text-sm",
-                    i === 0 ? "bg-brand text-on-brand shadow-glow" : "text-ink-2 hover:bg-white/5 hover:text-ink",
-                  )}
-                >
-                  <Icon className="hidden size-4 sm:block" strokeWidth={2} />
-                  {t.label}
-                </Link>
-              );
-            })}
-            </div>
-          </div>
-
-          <div className="space-y-5 p-5 md:p-7">
+          <h2 className="sr-only">Plan your trip</h2>
+          <div className="space-y-5 p-5 pt-7 md:p-7 md:pt-8">
             <div>
               <label htmlFor="intent" className="mb-2 block text-sm font-bold text-ink">
                 Tell FlyGate what you need
@@ -212,7 +182,7 @@ export default function HomePage() {
                     </option>
                   ))}
                 </select>
-                <p className="text-xs text-muted">1 traveler in this demo</p>
+                <p className="text-xs text-muted">1 traveler per booking</p>
               </Field>
             </div>
 
@@ -247,7 +217,12 @@ export default function HomePage() {
             <div className="flex flex-col items-stretch justify-between gap-4 md:flex-row md:items-center">
               <p className="text-sm text-ink-2">
                 {locked ? (
-                  "Mandate signed. Reset the demo to change it."
+                  <>
+                    Your mandate is signed.{" "}
+                    <button type="button" onClick={reset} className="font-bold text-brand hover:underline">
+                      Start a new trip
+                    </button>
+                  </>
                 ) : (
                   <>
                     These become <b className="text-ink">{rules.length} on-chain rules</b> the AI can&apos;t change.

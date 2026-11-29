@@ -108,14 +108,12 @@ export type SignedMandate = {
   signMs: number;
   signedAt: number;
   agentAddress: string;
-  /** The mode it was signed in: a simulated mandate never drives live txs (D-25). */
-  mode: DemoMode;
   /**
    * Live: the owner's qor1 account and the session key this browser set the mandate with. The
    * key's hash is in the on-chain mandateHash; FlyGate's server lets the agent book for this
    * owner only with it. Kept in this tab's sessionStorage, never sent anywhere else.
    */
-  live?: { owner: string; sessionKey: string; depositQor: string; budgetQor: string; shield?: string };
+  live: { owner: string; sessionKey: string; depositQor: string; budgetQor: string; shield?: string };
 };
 
 export type StepStatus = "pending" | "running" | "done" | "failed" | "skipped";
@@ -165,11 +163,6 @@ export type Booking = {
   bookingId?: string;
   /** Live: the quoted price in QOR on diana ("3.89"), shown next to the US$ price (D-14). */
   priceQor?: string;
-  /**
-   * A Live step failed and the presenter chose "Finish in Simulated mode" (D-26): which step and
-   * its error. Steps after it ran simulated; steps already on-chain keep "Live tx".
-   */
-  fallback?: { step: BookingStepKey; detail?: string };
 };
 
 export type FeedItem = {
@@ -200,14 +193,7 @@ export type AgentRun = {
   countdown?: number;
 };
 
-export type AttackKey = "overspend" | "drain" | "replay" | "expired" | "qday" | "revoked";
-
-export type AttackState = "idle" | "running" | "blocked";
-
 export type Scenario = "normal" | "price_change" | "order_fail";
-
-/** Whether on-chain steps are simulated in the browser or sent to diana by the server. */
-export type DemoMode = "simulated" | "live";
 
 /** Public addresses the Live server signs with (D-27): FlyGate's agent and the merchant. Never key material. */
 export type LiveAddresses = {

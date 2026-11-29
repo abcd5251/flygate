@@ -4,7 +4,7 @@ import { decodeFunctionData, hexToString, keccak256, stringToBytes, type Hex } f
 import type { CheckoutQuote, QuoteCheck, TicketProofResult } from "@/lib/chain";
 import { bookingId, FLIGHT_ESCROW_ABI, PQC_VERIFY_ADDRESS, SELECTORS, unixDay } from "@/lib/escrow";
 import { defaultMandate } from "@/lib/mandate";
-import { DEMO_OFFERS } from "@/lib/offers";
+import { OFFERS } from "@/lib/offers";
 import type { ChainTx } from "@/lib/types";
 import type { BroadcastOptions, EthCallRequest, EvmTxRequest } from "./chain";
 import { readLiveConfig, type Env } from "./config";
@@ -15,7 +15,7 @@ import { env, ESCROW, healthyChain, ownerSlot, roles, SESSION_KEY } from "./test
 
 const NOW_MS = Date.parse("2026-12-01T00:00:00Z");
 /** FA 802: TPE -> NRT, economy, refundable, US$389. */
-const OFFER = DEMO_OFFERS.find((o) => o.id === "off_fa802")!;
+const OFFER = OFFERS.find((o) => o.id === "off_fa802")!;
 const PNR = "K7Q2XM";
 const OTHER_KEY = `0x${"77".repeat(32)}`;
 
