@@ -4,6 +4,9 @@ import { derivePqcCanonical } from "@qorechain/sdk";
 import { keccak256, type Hex } from "viem";
 import { defaultMandate } from "@/lib/mandate";
 import { deriveEvmRole } from "../../../scripts/evm/keys";
+import type { DuffelOffer } from "../duffel/client";
+import { FakeDuffel } from "../duffel/fake";
+import recorded from "../duffel/fixtures/offer-request-tpe-tyo.json";
 import type { Env } from "./config";
 import { FakeChain } from "./fake-chain";
 import { mandateHashOf } from "./mandate";
@@ -38,7 +41,7 @@ export const roles = Promise.all([
 }));
 
 export function env(overrides: Env = {}): Env {
-  return { LIVE_MODE: "on", ...MNEMONICS, FLIGHT_ESCROW_ADDRESS: ESCROW, FLIGHT_ESCROW_DEPLOY_BLOCK: DEPLOY_BLOCK.toString(), ...overrides };
+  return { LIVE_MODE: "on", ...MNEMONICS, FLIGHT_ESCROW_ADDRESS: ESCROW, FLIGHT_ESCROW_DEPLOY_BLOCK: DEPLOY_BLOCK.toString(), DUFFEL_TEST_TOKEN: "duffel_test_fake", ...overrides };
 }
 
 /** The on-chain hash of `mandate` set by the test owner for the agent with SESSION_KEY. */
@@ -83,4 +86,41 @@ export async function healthyChain(): Promise<FakeChain> {
       },
     },
   });
+}
+
+// ------------------------------------------------------------------ Duffel
+
+/** The tests' clock: 2026-12-01, before the default mandate's window (Dec 20-22). */
+export const NOW_MS = Date.parse("2026-12-01T00:00:00Z");
+/** When the recorded offers expire in the tests: 30 minutes after NOW_MS. */
+export const OFFERS_EXPIRE = "2026-12-01T00:30:00.000Z";
+
+/**
+ * A real Duffel test-mode answer for TPE -> TYO, economy, 1 adult, 2026-12-20, trimmed to five
+ * offers (recorded 2026-11-30): ZZ to OKO, EVA BR 196 nonstop refundable US$319.50, JAL via NGO
+ * (refund unknown), JAL nonstop (refund unknown), ANA from TSA (non-refundable). Expiry moved to
+ * OFFERS_EXPIRE so the offers are current at NOW_MS.
+ */
+export function recordedOffers(): DuffelOffer[] {
+  return (structuredClone(recorded.data.offers) as unknown as DuffelOffer[]).map((o) => ({ ...o, expires_at: OFFERS_EXPIRE }));
+}
+
+/** EVA Air BR 196, TPE 15:20 -> NRT 19:20 on 2026-12-20, refundable, 319.50 USD. */
+export const BR196 = "off_0356XvYB3jeoPHyyquIfvf";
+
+/** The recorded offers moved to `date`: same flights, ids suffixed with the date. */
+export function offersOn(date: string): DuffelOffer[] {
+  if (date === "2026-12-20") return recordedOffers();
+  const days = (Date.parse(date) - Date.parse("2026-12-20")) / 86_400_000;
+  const move = (t: string) => new Date(Date.parse(`${t}Z`) + days * 86_400_000).toISOString().slice(0, 19);
+  return recordedOffers().map((o) => ({
+    ...o,
+    id: `${o.id}_${date.replaceAll("-", "")}`,
+    slices: o.slices.map((sl) => ({ ...sl, segments: sl.segments.map((g) => ({ ...g, departing_at: move(g.departing_at), arriving_at: move(g.arriving_at) })) })),
+  }));
+}
+
+/** A Duffel where every day answers with the recorded flights. */
+export function fakeDuffel(answer: ConstructorParameters<typeof FakeDuffel>[0] = offersOn): FakeDuffel {
+  return new FakeDuffel(answer, () => ["2026-12-20", "2026-12-21", "2026-12-22"].flatMap(offersOn));
 }

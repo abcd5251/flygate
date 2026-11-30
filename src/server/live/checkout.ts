@@ -1,6 +1,6 @@
 import "server-only";
 import { decodeFunctionResult, keccak256, stringToBytes } from "viem";
-import type { BookingStateResult, CancelResult, CheckoutQuote, FareCapCheck, QuoteCheck, TicketProofResult } from "@/lib/chain";
+import type { BookingStateResult, CheckoutQuote, QuoteCheck, TicketProofResult } from "@/lib/chain";
 import {
   bookingId as bookingIdOf,
   Cabin as EscrowCabin,
@@ -20,12 +20,11 @@ import {
   type TicketProof,
 } from "@/lib/escrow";
 import { usd } from "@/lib/mandate";
-import { OFFERS, PRICE_CHANGE_USD } from "@/lib/offers";
-import type { Cabin, ChainTx, Mandate, Offer, Scenario } from "@/lib/types";
+import type { Cabin, ChainTx, Mandate, Offer } from "@/lib/types";
+import type { DuffelClient, DuffelOffer } from "../duffel/client";
+import { toOffer } from "../duffel/offer";
 import type { Hex, ServerChain } from "./chain";
-import { createCancelStep } from "./cancel";
 import type { LiveConfig } from "./config";
-import { fareCapCheck } from "./farecap";
 import type { LiveKeys } from "./keys";
 import {
   BadRequest,
@@ -45,17 +44,17 @@ import { errorText, txFactory, type Clock, type StepResult, type TxText } from "
 
 /**
  * Live /checkout (#21, Ticketed): one server operation per booking step. `quote` checks that the
- * caller set the owner's on-chain mandate (its session key), signs an on-chain Quote with the
- * merchant's registered ML-DSA-87 key and fixes the bookingId; `verify` asks the pqcVerify
- * precompile (eth_call, "Live read"); `lock` has FlyGate's agent send book(), which moves the
- * price out of the owner's deposited budget into escrow; `proof` sends confirmTicket(), whose
- * `Released` event is the payout, so `release` reuses its hash. Fare jumps' eth_call of book()
- * (#22), cancel() (#23) and the booking-state query (#24) are steps here too.
+ * caller set the owner's on-chain mandate (its session key), gets the offer's latest price from
+ * Duffel (ADR-0004), signs an on-chain Quote with the merchant's registered ML-DSA-87 key and
+ * fixes the bookingId; `verify` asks the pqcVerify precompile (eth_call, "Live read"); `lock` has
+ * FlyGate's agent send book(), which moves the price out of the owner's deposited budget into
+ * escrow; `proof` sends confirmTicket(), whose `Released` event is the payout, so `release` reuses
+ * its hash. The booking-state query (#24) is a step here too.
  *
  * Every broadcast is idempotent per (step, bookingId) (D-28) and never retried, and needs the
  * session key of the mandate the booking was quoted under.
  */
-export const CHECKOUT_STEPS = ["quote", "verify", "lock", "proof", "farecap", "cancel", "state"] as const;
+export const CHECKOUT_STEPS = ["quote", "verify", "lock", "proof", "state"] as const;
 export type CheckoutStep = (typeof CHECKOUT_STEPS)[number];
 
 /** A quote is valid for 20 minutes, like the simulated one (D-15). */
@@ -63,10 +62,10 @@ export const QUOTE_TTL_SECONDS = 20 * 60;
 /** Seconds the merchant has to confirm the ticket after book() (D-15). */
 export const TICKET_WINDOW_SECONDS = 600;
 
-const SCENARIOS: readonly Scenario[] = ["normal", "price_change", "order_fail"];
 const CABINS: Record<Cabin, EscrowCabin> = { economy: EscrowCabin.Economy, premium: EscrowCabin.PremiumEconomy, business: EscrowCabin.Business };
 const BOOKING_ID_RE = /^0x[0-9a-fA-F]{64}$/;
 const PNR_RE = /^[A-Z0-9]{5,8}$/;
+const OFFER_ID_RE = /^off_[A-Za-z0-9_]{1,64}$/;
 
 /** POST /api/live/checkout body: structured fields only; the server builds every tx (D-08). */
 export interface CheckoutInput {
@@ -75,26 +74,20 @@ export interface CheckoutInput {
   owner?: unknown;
   /** The session key the owner's browser set the mandate with (every step but verify and state). */
   sessionKey?: unknown;
+  /** A Duffel offer id from the agent's search. */
   offerId?: unknown;
-  scenario?: unknown;
   mandate?: unknown;
   bookingId?: unknown;
   pnr?: unknown;
 }
 
-export type CheckoutResponse = CheckoutQuote | QuoteCheck | ChainTx | TicketProofResult | FareCapCheck | CancelResult | BookingStateResult;
+export type CheckoutResponse = CheckoutQuote | QuoteCheck | ChainTx | TicketProofResult | BookingStateResult;
 
 // ------------------------------------------------------------------ parsing
 
-export function parseOffer(raw: unknown): Offer {
-  const offer = typeof raw === "string" ? OFFERS.find((o) => o.id === raw) : undefined;
-  if (!offer) throw new BadRequest("offerId is not a demo offer");
-  return offer;
-}
-
-export function parseScenario(raw: unknown): Scenario {
-  if (typeof raw !== "string" || !(SCENARIOS as readonly string[]).includes(raw)) throw new BadRequest(`scenario must be one of ${SCENARIOS.join(", ")}`);
-  return raw as Scenario;
+export function parseOfferId(raw: unknown): string {
+  if (typeof raw !== "string" || !OFFER_ID_RE.test(raw)) throw new BadRequest("offerId must be a Duffel offer id (off_…)");
+  return raw;
 }
 
 export function parseBookingId(raw: unknown): Hex {
@@ -109,15 +102,9 @@ export function parsePnr(raw: unknown): string {
 
 // ------------------------------------------------------------------ mapping (D-14, D-15)
 
-/** The price the merchant quotes for a scenario: Fare jumps quotes US$428 (D-17). */
-export function scenarioPriceUsd(offer: Offer, scenario: Scenario): number {
-  return scenario === "price_change" ? PRICE_CHANGE_USD : offer.priceUsd;
-}
-
-/** A demo offer as FlightEscrow's Quote (D-15). Cities are the mandate's city codes. */
-export function demoQuote(o: {
+/** An offer as FlightEscrow's Quote (D-15). Cities are the mandate's city codes. */
+export function offerQuote(o: {
   offer: Offer;
-  priceUsd: number;
   mandate: Mandate;
   merchant: Hex;
   /** FlyGate's agent: book()'s msg.sender. */
@@ -132,7 +119,7 @@ export function demoQuote(o: {
     agent: o.agent,
     owner: o.owner,
     offerId: keccak256(stringToBytes(o.offer.id)),
-    priceWei: usdToUqor(o.priceUsd, o.uqorPerUsd) * WEI_PER_UQOR,
+    priceWei: usdToUqor(o.offer.priceUsd, o.uqorPerUsd) * WEI_PER_UQOR,
     origin: o.mandate.origin.code,
     destination: o.mandate.destination.code,
     departDay: unixDay(o.offer.date),
@@ -152,6 +139,7 @@ const sigBytes = (sig: Hex) => (sig.length - 2) / 2;
 
 export interface CheckoutDeps {
   chain: ServerChain;
+  duffel: DuffelClient;
   config: LiveConfig;
   clock: Clock;
   /** The deployed FlightEscrow when Live is available, else why not (cached status, D-27). */
@@ -185,7 +173,7 @@ export function mandateRefusal(state: MandateState, expectedHash: Hex, nowMs: nu
 /** One cached step: whether it broadcast, and the response the client got. */
 type Cached = { broadcast: boolean; response: CheckoutResponse; ok: boolean };
 
-export function createCheckout({ chain, config, clock, liveEscrow, keys }: CheckoutDeps) {
+export function createCheckout({ chain, duffel, config, clock, liveEscrow, keys }: CheckoutDeps) {
   const tx = txFactory(clock, config.network.explorer);
   const quotes = new Map<Hex, QuotedBooking>();
   /** Idempotency table, keyed `${step}:${bookingId}` (D-28). */
@@ -213,8 +201,7 @@ export function createCheckout({ chain, config, clock, liveEscrow, keys }: Check
   }
 
   async function quote(input: CheckoutInput): Promise<CheckoutQuote> {
-    const offer = parseOffer(input.offerId);
-    const scenario = parseScenario(input.scenario);
+    const offerId = parseOfferId(input.offerId);
     const mandate = parseMandate(input.mandate);
     const owner = parseOwner(input.owner);
     const controlHash = controlHashOf(parseSessionKey(input.sessionKey));
@@ -232,10 +219,19 @@ export function createCheckout({ chain, config, clock, liveEscrow, keys }: Check
     const refusal = mandateRefusal(state, mandateHashOf({ mandate, owner: owner.evm, agent, controlHash }), clock.now());
     if (refusal) return refusedQuote(refusal.code, refusal.reason);
 
-    const priceUsd = scenarioPriceUsd(offer, scenario);
-    const q = demoQuote({
+    // The price is Duffel's latest for this offer, never one the browser sent (ADR-0004).
+    let latest: DuffelOffer | undefined;
+    try {
+      latest = await duffel.getOffer(offerId);
+    } catch (err) {
+      return refusedQuote("duffel error", `Could not get the offer from Duffel: ${errorText(err)}`);
+    }
+    if (!latest || !(Date.parse(latest.expires_at) > clock.now())) return refusedQuote("offer expired", "Duffel no longer sells this offer; search again");
+    const offer = toOffer(latest, config.usdPer);
+    if (!offer) return refusedQuote("unsupported offer", `FlyGate can't price this offer (${latest.total_currency}); pick another`);
+    const priceUsd = offer.priceUsd;
+    const q = offerQuote({
       offer,
-      priceUsd,
       mandate,
       merchant: k.roles.merchant.account.evm,
       agent,
@@ -245,8 +241,8 @@ export function createCheckout({ chain, config, clock, liveEscrow, keys }: Check
     });
     const domain: Domain = { chainId: DIANA_CHAIN_ID, escrow: live.escrow };
     // bookingId hashes the quote, which has no nonce: two quotes for the same offer in the same
-    // second (e.g. Ticketed, then Booking fails) would share an id, and with it the first one's
-    // idempotent lock/proof/cancel results. Move expiresAt on by a second until the id is new.
+    // second (e.g. Try again after a refusal) would share an id, and with it the first one's
+    // idempotent lock/proof results. Move expiresAt on by a second until the id is new.
     while (quotes.has(bookingIdOf(q))) q.expiresAt += BigInt(1);
     // The merchant's bootstrap-registered key, the one pqcKeyStatus returns (D-32).
     const signature = signMessage(quoteMessage(q, domain), k.merchantPqc.secretKey);
@@ -339,25 +335,6 @@ export function createCheckout({ chain, config, clock, liveEscrow, keys }: Check
     return (await once("proof", id, run, onError)) as TicketProofResult;
   }
 
-  // Booking fails: the merchant's cancel() refunds the owner (#23, src/server/live/cancel.ts).
-  const cancelStep = createCancelStep({
-    chain,
-    tx,
-    keys,
-    booking: (id) => quotes.get(id),
-    budget: async (b) => (await readMandate(chain, b.domain.escrow, b.owner.evm, (await keys()).roles.agent.signer.address)).budgetWei,
-    locked: async (id) => {
-      const l = done.get(`lock:${id}`);
-      return !!l && (await l).ok;
-    },
-  });
-  async function cancel(input: CheckoutInput): Promise<CancelResult> {
-    const id = parseBookingId(input.bookingId);
-    const { refusal } = sessionBooking(input, id);
-    if (refusal) return cancelStep.refused(id, refusal.code, refusal.reason).response;
-    return (await once("cancel", id, () => cancelStep.run(id), (err) => cancelStep.onError(id, err))) as CancelResult;
-  }
-
   /** The booking-state query (#24): a read; waits for this booking's in-flight broadcasts first. */
   const stateOf = createBookingState({
     chain,
@@ -385,19 +362,11 @@ export function createCheckout({ chain, config, clock, liveEscrow, keys }: Check
         return lock(input);
       case "proof":
         return proof(input);
-      case "farecap": {
-        // Fare jumps (#22): eth_call of book() with the quoted booking; never broadcasts.
-        const b = quotes.get(parseBookingId(input.bookingId));
-        if (!b) return { source: "live", ok: false, code: "unknown booking", detail: "The server has no quote for this booking; nothing was checked" } satisfies FareCapCheck;
-        return fareCapCheck({ chain, keys }, b);
-      }
-      case "cancel":
-        return cancel(input);
       case "state":
         return state(input);
     }
   }
 
-  return { checkout, quote, verify, lock, proof, cancel, state };
+  return { checkout, quote, verify, lock, proof, state };
 }
 

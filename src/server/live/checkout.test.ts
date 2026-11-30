@@ -4,28 +4,27 @@ import { decodeFunctionData, hexToString, keccak256, stringToBytes, type Hex } f
 import type { CheckoutQuote, QuoteCheck, TicketProofResult } from "@/lib/chain";
 import { bookingId, FLIGHT_ESCROW_ABI, PQC_VERIFY_ADDRESS, SELECTORS, unixDay } from "@/lib/escrow";
 import { defaultMandate } from "@/lib/mandate";
-import { OFFERS } from "@/lib/offers";
 import type { ChainTx } from "@/lib/types";
 import type { BroadcastOptions, EthCallRequest, EvmTxRequest } from "./chain";
 import { readLiveConfig, type Env } from "./config";
 import { fakeCosmosHash, type FakeChain } from "./fake-chain";
 import { handleLiveCheckout } from "./http";
 import { BadRequest, createLiveService } from "./service";
-import { env, ESCROW, healthyChain, ownerSlot, roles, SESSION_KEY } from "./test-fixtures";
+import { BR196, env, ESCROW, fakeDuffel, healthyChain, NOW_MS, ownerSlot, roles, SESSION_KEY } from "./test-fixtures";
+import type { FakeDuffel } from "../duffel/fake";
 
-const NOW_MS = Date.parse("2026-12-01T00:00:00Z");
-/** FA 802: TPE -> NRT, economy, refundable, US$389. */
-const OFFER = OFFERS.find((o) => o.id === "off_fa802")!;
+/** EVA Air BR 196 on 2026-12-20: TPE -> NRT, economy, refundable, 319.50 USD (US$320). */
+const OFFER = { id: BR196, date: "2026-12-20", refundable: true };
 const PNR = "K7Q2XM";
 const OTHER_KEY = `0x${"77".repeat(32)}`;
 
-function service(chain: FakeChain, e: Env = env()) {
-  return createLiveService({ chain, config: readLiveConfig(e), clock: { now: () => NOW_MS } });
+function service(chain: FakeChain, e: Env = env(), duffel: FakeDuffel = fakeDuffel()) {
+  return createLiveService({ chain, duffel, config: readLiveConfig(e), clock: { now: () => NOW_MS } });
 }
 type Svc = ReturnType<typeof service>;
 
-const quoteOf = async (svc: Svc, scenario = "normal", over: Record<string, unknown> = {}) =>
-  (await svc.checkout({ step: "quote", offerId: OFFER.id, scenario, mandate: defaultMandate(), owner: (await roles).owner.cosmos, sessionKey: SESSION_KEY, ...over })) as CheckoutQuote & { ok: true; bookingId: Hex };
+const quoteOf = async (svc: Svc, over: Record<string, unknown> = {}) =>
+  (await svc.checkout({ step: "quote", offerId: OFFER.id, mandate: defaultMandate(), owner: (await roles).owner.cosmos, sessionKey: SESSION_KEY, ...over })) as CheckoutQuote & { ok: true; bookingId: Hex };
 const verifyOf = async (svc: Svc, bookingId: string) => (await svc.checkout({ step: "verify", bookingId })) as QuoteCheck;
 const lockOf = async (svc: Svc, bookingId: string, sessionKey: string = SESSION_KEY) => (await svc.checkout({ step: "lock", bookingId, sessionKey })) as ChainTx;
 const proofOf = async (svc: Svc, bookingId: string, sessionKey: string = SESSION_KEY) => (await svc.checkout({ step: "proof", bookingId, pnr: PNR, sessionKey })) as TicketProofResult;
@@ -60,8 +59,8 @@ test("Ticketed: exactly 2 broadcasts, both from FlyGate's agent EOA (book, confi
 
   // quote: real ML-DSA-87, no tx
   assert.equal(q.sigBytes, 4627);
-  assert.equal(q.priceUsd, 389);
-  assert.equal(q.priceQor, "3.89");
+  assert.equal(q.priceUsd, 320);
+  assert.equal(q.priceQor, "3.2");
   assert.equal(q.source, "live");
 
   // verify: a pqcVerify eth_call that really checks the merchant signature
@@ -85,7 +84,7 @@ test("Ticketed: exactly 2 broadcasts, both from FlyGate's agent EOA (book, confi
   assert.equal(proof.release.msg, "Released · FlightEscrow.confirmTicket()");
 });
 
-test("book(): no value (the owner's budget pays), and the quote maps the demo offer with the owner and the agent (D-14, D-15)", async () => {
+test("book(): no value (the owner's budget pays), and the quote maps the Duffel offer with the owner and the agent (D-14, D-15)", async () => {
   const r = await roles;
   const chain = await healthyChain();
   const { q } = await ticketed(service(chain));
@@ -94,13 +93,13 @@ test("book(): no value (the owner's budget pays), and the quote maps the demo of
   assert.equal(tx.value ?? BigInt(0), BigInt(0), "FlyGate's agent never pays a fare");
   const { quote, signature } = decodeBook(tx.data);
 
-  assert.equal(quote.priceWei, BigInt("3890000000000000000"), "US$389 at 0.01 QOR/US$ = 3.89 QOR");
+  assert.equal(quote.priceWei, BigInt("3200000000000000000"), "319.50 USD -> US$320 at 0.01 QOR/US$ = 3.2 QOR");
   assert.equal(hexToString(quote.origin), "TPE");
   assert.equal(hexToString(quote.destination), "TYO", "city code, not the NRT airport");
   assert.equal(quote.departDay, unixDay(OFFER.date));
   assert.equal(quote.cabin, 0);
   assert.equal(quote.refundable, OFFER.refundable);
-  assert.equal(quote.offerId, keccak256(stringToBytes("off_fa802")));
+  assert.equal(quote.offerId, keccak256(stringToBytes(BR196)));
   assert.equal(quote.ticketWindow, 600);
   assert.equal(quote.expiresAt, BigInt(NOW_MS / 1000 + 20 * 60));
   assert.equal(quote.merchant.toLowerCase(), r.merchant.account.evm.toLowerCase());
@@ -138,10 +137,10 @@ test("quote reads the owner's on-chain mandate and only proceeds for the session
   const { args } = decodeFunctionData({ abi: FLIGHT_ESCROW_ABI, data: read.data });
   assert.deepEqual(args, [r.owner.evm, r.agent.signer.address]);
 
-  const other = (await quoteOf(svc, "normal", { sessionKey: OTHER_KEY })) as unknown as CheckoutQuote & { ok: false };
+  const other = (await quoteOf(svc, { sessionKey: OTHER_KEY })) as unknown as CheckoutQuote & { ok: false };
   assert.equal(other.ok, false);
   assert.equal(other.code, "not your session");
-  const edited = (await quoteOf(svc, "normal", { mandate: { ...defaultMandate(), maxFareUsd: 900 } })) as unknown as CheckoutQuote & { ok: false };
+  const edited = (await quoteOf(svc, { mandate: { ...defaultMandate(), maxFareUsd: 900 } })) as unknown as CheckoutQuote & { ok: false };
   assert.equal(edited.code, "not your session", "rules edited after signing do not match the on-chain hash");
   assert.equal(chain.broadcasts().length, 0);
 });
@@ -162,7 +161,7 @@ test("quote refuses an owner without a mandate, a closed one, or an expired one"
   }
 });
 
-test("lock, proof and cancel need the session key the booking was quoted with", async () => {
+test("lock and proof need the session key the booking was quoted with", async () => {
   const chain = await healthyChain();
   const svc = service(chain);
   const q = await quoteOf(svc);
@@ -171,8 +170,6 @@ test("lock, proof and cancel need the session key the booking was quoted with", 
   assert.equal(lock.code, "not your session");
   const proof = await proofOf(svc, q.bookingId, OTHER_KEY);
   assert.equal(proof.proof.code, "not your session");
-  const cancel = (await svc.checkout({ step: "cancel", bookingId: q.bookingId, sessionKey: OTHER_KEY })) as { tx: ChainTx };
-  assert.equal(cancel.tx.code, "not your session");
   assert.equal(chain.broadcasts().length, 0);
   assert.equal((await lockOf(svc, q.bookingId)).ok, true, "the right key still works: refusals are not cached");
 });
@@ -198,9 +195,9 @@ test("the same (step, bookingId) twice broadcasts once, also when the calls over
 test("two quotes for the same offer in the same second get different bookingIds, so a new booking is not answered from the old one's cache", async () => {
   const chain = await healthyChain();
   const svc = service(chain);
-  const ticketedQuote = await quoteOf(svc, "normal");
+  const ticketedQuote = await quoteOf(svc);
   await lockOf(svc, ticketedQuote.bookingId);
-  const failsQuote = await quoteOf(svc, "order_fail");
+  const failsQuote = await quoteOf(svc);
   assert.notEqual(failsQuote.bookingId, ticketedQuote.bookingId);
   await lockOf(svc, failsQuote.bookingId);
   assert.equal(chain.broadcasts().length, 2, "the second booking's book() is sent, not taken from the first one's cache");
@@ -267,11 +264,40 @@ test("nothing is sent for an unknown booking or when Live is unavailable", async
   assert.equal(chain.broadcasts().length + off.broadcasts().length, 0);
 });
 
-test("Fare jumps quotes US$428 (4.28 QOR)", async () => {
+// ------------------------------------------------------------------ the price comes from Duffel (ADR-0004)
+
+test("the quote is priced from Duffel's latest answer for the offer, not from anything the browser sent", async () => {
   const chain = await healthyChain();
-  const q = await quoteOf(service(chain), "price_change");
-  assert.equal(q.priceUsd, 428);
-  assert.equal(q.priceQor, "4.28");
+  const duffel = fakeDuffel();
+  duffel.reprice(BR196, "352.10");
+  const q = await quoteOf(service(chain, env(), duffel), { priceUsd: 1 });
+  assert.equal(q.ok, true, JSON.stringify(q));
+  assert.equal(q.priceUsd, 353);
+  assert.equal(q.priceQor, "3.53");
+  assert.deepEqual(duffel.gets, [BR196]);
+});
+
+test("an offer Duffel no longer sells is refused before anything is signed: search again", async () => {
+  const chain = await healthyChain();
+  const duffel = fakeDuffel();
+  duffel.expire(BR196);
+  const gone = await quoteOf(service(chain, env(), duffel));
+  assert.deepEqual(gone, { ok: false, code: "offer expired", reason: "Duffel no longer sells this offer; search again" });
+
+  const unknown = (await quoteOf(service(chain), { offerId: "off_0000NotFromAnySearch" })) as CheckoutQuote;
+  assert.equal(unknown.ok ? undefined : unknown.code, "offer expired");
+
+  const late = await quoteOf(createLiveService({ chain, duffel: fakeDuffel(), config: readLiveConfig(env()), clock: { now: () => NOW_MS + 31 * 60_000 } }));
+  assert.equal((late as { code?: string }).code, "offer expired", "past Duffel's expires_at");
+  assert.equal(chain.broadcasts().length, 0);
+});
+
+test("the Fare jumps and Booking fails steps are gone: farecap and cancel are unknown steps", async () => {
+  const chain = await healthyChain();
+  const svc = service(chain);
+  const q = await quoteOf(svc);
+  for (const step of ["farecap", "cancel"]) await assert.rejects(svc.checkout({ step, bookingId: q.bookingId, sessionKey: SESSION_KEY }), BadRequest, step);
+  assert.equal(chain.broadcasts().length, 0);
 });
 
 // ------------------------------------------------------------------ input and HTTP
@@ -280,11 +306,11 @@ test("malformed input is a BadRequest and never reaches the chain", async () => 
   const r = await roles;
   const chain = await healthyChain();
   const svc = service(chain);
-  const quote = { step: "quote", offerId: OFFER.id, scenario: "normal", mandate: defaultMandate(), owner: r.owner.cosmos, sessionKey: SESSION_KEY };
+  const quote = { step: "quote", offerId: OFFER.id, mandate: defaultMandate(), owner: r.owner.cosmos, sessionKey: SESSION_KEY };
   const bad = [
     { step: "pay" },
-    { ...quote, offerId: "off_nope" },
-    { ...quote, scenario: "free" },
+    { ...quote, offerId: 42 },
+    { ...quote, offerId: "off_../orders" },
     { ...quote, mandate: {} },
     { ...quote, owner: r.owner.evm },
     { ...quote, sessionKey: undefined },
@@ -301,7 +327,7 @@ test("POST /api/live/checkout: 404 unless LIVE_MODE=on, 400 for bad input, else 
   const chain = await healthyChain();
   const svc = service(chain);
   const post = (body: unknown) => new Request("http://x/api/live/checkout", { method: "POST", body: JSON.stringify(body) });
-  const body = { step: "quote", offerId: OFFER.id, scenario: "normal", mandate: defaultMandate(), owner: r.owner.cosmos, sessionKey: SESSION_KEY };
+  const body = { step: "quote", offerId: OFFER.id, mandate: defaultMandate(), owner: r.owner.cosmos, sessionKey: SESSION_KEY };
 
   assert.equal((await handleLiveCheckout({}, () => svc, post(body))).status, 404);
   assert.equal((await handleLiveCheckout(env(), () => svc, post({ step: "nope" }))).status, 400);

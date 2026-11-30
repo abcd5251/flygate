@@ -17,6 +17,7 @@
     "live:probe-crossvm": "tsx scripts/live/crossvm-probe.ts",
     "live:sweep": "tsx scripts/live/sweep.ts",
     "live:e2e-wallet": "tsx scripts/live/wallet-e2e.ts",
+    "duffel:search": "tsx --conditions=react-server scripts/duffel/search.ts",
     "test:scripts": "tsx --test 'scripts/**/*.test.ts'",
     "test:live": "tsx --conditions=react-server --test 'src/server/**/*.test.ts'",
     "test:contracts": "forge test"

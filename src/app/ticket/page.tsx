@@ -8,14 +8,14 @@ import { EmptyState, FlowBand } from "@/components/FlowBand";
 import { Card, cx, GhostButton, HashText, SourceTag } from "@/components/ui";
 import { STEP_META } from "@/lib/booking";
 import { CABIN_LABEL, formatDateLong, usd } from "@/lib/mandate";
-import { OFFERS, formatDuration } from "@/lib/offers";
+import { formatDuration } from "@/lib/offers";
 import { useApp } from "@/lib/store";
 
 export default function TicketPage() {
   const router = useRouter();
   const { state, ready, reset } = useApp();
   const booking = state.booking;
-  const offer = OFFERS.find((o) => o.id === booking?.offerId);
+  const offer = booking?.offer;
 
   if (!ready) return null;
   if (!booking || booking.status !== "succeeded" || !offer || !state.signed) {
@@ -69,7 +69,7 @@ export default function TicketPage() {
                 <div>
                   <p className="font-mono text-5xl font-semibold text-ink">{offer.from}</p>
                   <p className="tabular text-lg font-bold text-ink">{offer.depart}</p>
-                  <p className="text-sm text-muted">Terminal {offer.fromTerminal}</p>
+                  {offer.fromTerminal && <p className="text-sm text-muted">Terminal {offer.fromTerminal.replace(/^T/, "")}</p>}
                 </div>
                 <div className="text-center text-sm text-muted">
                   <p>{formatDuration(offer.durationMin)}</p>
@@ -79,7 +79,7 @@ export default function TicketPage() {
                 <div className="text-right">
                   <p className="font-mono text-5xl font-semibold text-ink">{offer.to}</p>
                   <p className="tabular text-lg font-bold text-ink">{offer.arrive}</p>
-                  <p className="text-sm text-muted">Terminal {offer.toTerminal}</p>
+                  {offer.toTerminal && <p className="text-sm text-muted">Terminal {offer.toTerminal.replace(/^T/, "")}</p>}
                 </div>
               </div>
               <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">

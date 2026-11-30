@@ -4,16 +4,13 @@ import { encodeAbiParameters, encodeEventTopics, type Hex } from "viem";
 import type { BookingStateResult, CheckoutQuote } from "@/lib/chain";
 import { FLIGHT_ESCROW_ABI } from "@/lib/escrow";
 import { defaultMandate } from "@/lib/mandate";
-import { OFFERS } from "@/lib/offers";
 import { readLiveConfig, type Env } from "./config";
 import type { EvmLog } from "./chain";
 import type { FakeChain } from "./fake-chain";
 import { handleLiveCheckout } from "./http";
 import { createLiveService } from "./service";
-import { DEPLOY_BLOCK, env, ESCROW, healthyChain, roles, SESSION_KEY } from "./test-fixtures";
+import { BR196, DEPLOY_BLOCK, env, ESCROW, fakeDuffel, healthyChain, NOW_MS, roles, SESSION_KEY } from "./test-fixtures";
 
-const NOW_MS = Date.parse("2026-12-01T00:00:00Z");
-const OFFER = OFFERS.find((o) => o.id === "off_fa802")!;
 const ID = `0x${"ab".repeat(32)}` as Hex;
 const OTHER = `0x${"cd".repeat(32)}` as Hex;
 const AGENT = "0x2222222222222222222222222222222222222222" as Hex;
@@ -22,7 +19,7 @@ const DEADLINE = 1_796_000_600;
 const COSMOS_HASH = "8D1963303CEE8765BB698DF93F807C0753DA9C781EDD3ECAB976B0E340DCD8E4";
 
 function service(chain: FakeChain, e: Env = env()) {
-  return createLiveService({ chain, config: readLiveConfig(e), clock: { now: () => NOW_MS } });
+  return createLiveService({ chain, duffel: fakeDuffel(), config: readLiveConfig(e), clock: { now: () => NOW_MS } });
 }
 const stateOf = async (chain: FakeChain, id: string = ID, e?: Env) => (await service(chain, e).checkout({ step: "state", bookingId: id })) as BookingStateResult;
 
@@ -148,7 +145,7 @@ test("booking state: unreadable logs or no deploy block is an honest failure, no
 test("booking state after a reload mid-lock: waits for the book() in flight, and lock is never sent twice", async () => {
   const chain = await healthyChain();
   const svc = service(chain);
-  const q = (await svc.checkout({ step: "quote", offerId: OFFER.id, scenario: "normal", mandate: defaultMandate(), owner: (await roles).owner.cosmos, sessionKey: SESSION_KEY })) as CheckoutQuote & { ok: true; bookingId: Hex };
+  const q = (await svc.checkout({ step: "quote", offerId: BR196, mandate: defaultMandate(), owner: (await roles).owner.cosmos, sessionKey: SESSION_KEY })) as CheckoutQuote & { ok: true; bookingId: Hex };
   // The chain lands the Booked event when book() is broadcast.
   const send = chain.sendEvm.bind(chain);
   chain.sendEvm = async (...args) => {

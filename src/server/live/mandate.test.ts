@@ -11,13 +11,13 @@ import type { FakeChain } from "./fake-chain";
 import { handleLiveMandate } from "./http";
 import { CLOSE_MANDATE_GAS, mandateHashOf, OPEN_MANDATE_GAS, parseOwner, WALLET_TX_TIMEOUT_MS } from "./mandate";
 import { BadRequest, createLiveService } from "./service";
-import { CONTROL_HASH, defaultMandateHash, env, ESCROW, healthyChain, ownerSlot, QOR, roles, WALLET_TX, WEI_PER_QOR } from "./test-fixtures";
+import { CONTROL_HASH, defaultMandateHash, env, ESCROW, fakeDuffel, healthyChain, ownerSlot, QOR, roles, WALLET_TX, WEI_PER_QOR } from "./test-fixtures";
 
 const NOW_MS = Date.parse("2026-12-01T00:00:00Z");
 const registry = qorechainRegistry();
 
 function service(chain: FakeChain, e: Env = env()) {
-  return createLiveService({ chain, config: readLiveConfig(e), clock: { now: () => NOW_MS } });
+  return createLiveService({ chain, duffel: fakeDuffel(), config: readLiveConfig(e), clock: { now: () => NOW_MS } });
 }
 
 async function freshOwnerChain() {

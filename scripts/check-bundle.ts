@@ -7,8 +7,8 @@ import { join, relative, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
 const STATIC_DIR = join(ROOT, ".next", "static");
 
-/** Strings that only server code may contain: mnemonic env vars, the SDK and its EVM-auth code. */
-export const SIGNATURES = ["MNEMONIC", "qorechain-evm-auth", "@qorechain/sdk"];
+/** Strings that only server code may contain: mnemonic env vars, the SDK and its EVM-auth code, the Duffel token and client. */
+export const SIGNATURES = ["MNEMONIC", "qorechain-evm-auth", "@qorechain/sdk", "DUFFEL_TEST_TOKEN", "duffel_test_", "api.duffel.com"];
 
 function* files(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {

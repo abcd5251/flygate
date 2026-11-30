@@ -3,7 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { sleep, type LiveSession } from "./chain";
 import { defaultMandate, defaultPassenger } from "./mandate";
-import type { AgentRun, Booking, ChainTx, EncryptedPassenger, Mandate, PassengerInput, SignedMandate } from "./types";
+import type { AgentRun, Booking, ChainTx, EncryptedPassenger, Mandate, OfferSearch, PassengerInput, SignedMandate } from "./types";
+
+/** The agent's Duffel search for one signed mandate; reloads reuse it instead of searching again. */
+export type StoredSearch = Extract<OfferSearch, { ok: true }> & { mandateHash: string };
 
 export type AppState = {
   /** The qor1 account of the connected QoreX wallet. Starting a new trip keeps it. */
@@ -14,15 +17,15 @@ export type AppState = {
   signed?: SignedMandate;
   passenger?: EncryptedPassenger;
   agent?: AgentRun;
+  search?: StoredSearch;
   booking?: Booking;
   spentUsd: number;
-  refundedUsd: number;
   revoked: boolean;
   txs: ChainTx[];
 };
 
-/** v2: Live only. Sessions saved by the Simulated-mode build (v1) are not restored. */
-const STORAGE_KEY = "flygate-v2";
+/** v3: offers from Duffel (#33). Sessions saved with the demo inventory (v2) are not restored. */
+const STORAGE_KEY = "flygate-v3";
 
 function initialState(): AppState {
   return {
@@ -30,7 +33,6 @@ function initialState(): AppState {
     intentText: "",
     passengerInput: defaultPassenger(),
     spentUsd: 0,
-    refundedUsd: 0,
     revoked: false,
     txs: [],
   };
