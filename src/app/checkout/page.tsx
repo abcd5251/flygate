@@ -7,7 +7,7 @@ import { AlertTriangle, ArrowRight, Check, CheckCircle2, ExternalLink, Lock, Shi
 import { AirlineBadge } from "@/components/FlightCard";
 import { EmptyState, FlowBand } from "@/components/FlowBand";
 import { Card, cx, GhostButton, HashText, Pill, PrimaryButton, SourceTag, Spinner } from "@/components/ui";
-import { newBooking, STEP_META } from "@/lib/booking";
+import { heldInEscrow, newBooking, STEP_META } from "@/lib/booking";
 import { explorerAddressUrl, fakeHash, fakePnr, liveChain, shortAddr, type ChainStatus, type OnchainTxRef } from "@/lib/chain";
 import { checkOffer, rankOffers } from "@/lib/gate";
 import { formatDateLong, usd } from "@/lib/mandate";
@@ -130,6 +130,7 @@ export default function CheckoutPage() {
         return "next";
       }
       if (key === "proof" && r.state === "Refunded") {
+        patchBooking((bk) => ({ ...bk, refunded: true }));
         setStep(key, { status: "failed", detail: "Booking already refunded on-chain (Refunded event); nothing was sent", actor: "merchant", source: "live", at: Date.now() });
         return "stop";
       }
@@ -306,11 +307,10 @@ export default function CheckoutPage() {
   const alternative = state.search ? rankOffers(state.search.offers, m).passed.find((o) => o.id !== offer.id) : undefined;
   const blockedBy = booking.steps.find((s) => s.key === "rules" && s.status === "failed");
   const locked = booking.steps.find((s) => s.key === "lock")?.status === "done";
-  const liveDone = (key: BookingStepKey) => booking.steps.some((s) => s.key === key && s.status === "done" && s.source === "live" && !!s.hash);
   // A step failed (timeout, RPC error, revert): nothing is resent until the owner asks (D-26).
   const liveFailed = booking.status === "running" ? booking.steps.find(stopsRun) : undefined;
   // book() succeeded on diana but neither payout nor refund did: the QOR waits in FlightEscrow.
-  const stuckInEscrow = liveDone("lock") && !liveDone("proof") && !!liveFailed;
+  const stuckInEscrow = heldInEscrow(booking) && !!liveFailed;
 
   /**
    * Run the failed step again. It restarts as "running", so a step that broadcasts first asks
@@ -359,7 +359,7 @@ export default function CheckoutPage() {
               {stuckInEscrow && <EscrowNotice bookingId={booking.bookingId} />}
               <div className="mt-4 flex flex-wrap gap-3">
                 <PrimaryButton onClick={tryAgain}>Try again</PrimaryButton>
-                {!liveDone("lock") && <GhostButton onClick={searchAgain}>Back to search</GhostButton>}
+                {!heldInEscrow(booking) && <GhostButton onClick={searchAgain}>Back to search</GhostButton>}
               </div>
             </Callout>
           )}

@@ -14,6 +14,17 @@ export const STEP_META: Record<BookingStepKey, { title: string; actor: "merchant
 
 const HAPPY_PATH: BookingStepKey[] = ["quote", "verify", "rules", "lock", "order", "ticket", "proof", "release"];
 
+/**
+ * True while book() has locked this booking's price in FlightEscrow and neither its ticket proof
+ * nor a refund is known: the QOR and a ticket of the mandate are held there. Starting another
+ * trip or booking would lose track of it, so the app sends the owner back to /checkout instead.
+ */
+export function heldInEscrow(b: Booking | undefined): b is Booking {
+  if (!b || b.status === "succeeded" || b.refunded) return false;
+  const done = (key: BookingStepKey) => b.steps.some((s) => s.key === key && s.status === "done");
+  return done("lock") && !done("proof");
+}
+
 export function newBooking(offer: Offer): Booking {
   return {
     offerId: offer.id,

@@ -3,10 +3,10 @@ import type { Offer, OfferSearch, SearchDay } from "@/lib/types";
 import { DuffelError, type DuffelClient } from "../duffel/client";
 import { DUFFEL_CABIN, toOffer } from "../duffel/offer";
 import type { Hex, ServerChain } from "./chain";
-import { mandateRefusal } from "./checkout";
+import { sessionMandate } from "./checkout";
 import type { LiveConfig } from "./config";
 import type { LiveKeys } from "./keys";
-import { controlHashOf, mandateHashOf, parseMandate, parseOwner, parseSessionKey, readMandate, type MandateState } from "./mandate";
+import { controlHashOf, parseMandate, parseOwner, parseSessionKey } from "./mandate";
 import { errorText, type Clock } from "./tx";
 
 /** At most this many days of a mandate window are searched; the rest are reported as skipped. */
@@ -51,14 +51,8 @@ export function createSearch({ chain, duffel, config, clock, liveEscrow, keys, t
     const live = await liveEscrow();
     if (!("escrow" in live)) return { ok: false, ...live };
     const agent = (await keys()).roles.agent.signer.address;
-    let state: MandateState;
-    try {
-      state = await readMandate(chain, live.escrow, owner.evm, agent);
-    } catch (err) {
-      return { ok: false, code: "rpc error", reason: `Could not read the owner's mandate: ${errorText(err)}` };
-    }
-    const refusal = mandateRefusal(state, mandateHashOf({ mandate, owner: owner.evm, agent, controlHash }), clock.now());
-    if (refusal) return { ok: false, ...refusal };
+    const held = await sessionMandate(chain, { escrow: live.escrow, mandate, owner: owner.evm, agent, controlHash, nowMs: clock.now() });
+    if (!("state" in held)) return { ok: false, ...held };
     if (!config.duffelToken) return { ok: false, code: "duffel unavailable", reason: "DUFFEL_TEST_TOKEN is not set on the server" };
 
     const window = daysBetween(mandate.departFrom, mandate.departTo);

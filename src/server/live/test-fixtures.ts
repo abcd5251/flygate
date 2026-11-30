@@ -124,3 +124,11 @@ export function offersOn(date: string): DuffelOffer[] {
 export function fakeDuffel(answer: ConstructorParameters<typeof FakeDuffel>[0] = offersOn): FakeDuffel {
   return new FakeDuffel(answer, () => ["2026-12-20", "2026-12-21", "2026-12-22"].flatMap(offersOn));
 }
+
+/** `o` with every segment flown in `cabin` (Duffel's cabin_class). */
+export function withCabin(o: DuffelOffer, cabin: string): DuffelOffer {
+  return {
+    ...o,
+    slices: o.slices.map((sl) => ({ ...sl, segments: sl.segments.map((g) => ({ ...g, passengers: g.passengers.map((p) => ({ ...p, cabin_class: cabin })) })) })),
+  };
+}

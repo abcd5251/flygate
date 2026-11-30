@@ -1,4 +1,4 @@
-import { CABIN_LABEL, formatRange, formatShortDate, usd } from "./mandate";
+import { OFFER_CABIN_LABEL, formatRange, formatShortDate, usd } from "./mandate";
 import { formatDuration } from "./offers";
 import type { GateVerdict, Mandate, Offer, RuleCheck } from "./types";
 
@@ -26,7 +26,7 @@ export function checkOffer(offer: Offer, m: Mandate, priceUsd = offer.priceUsd):
       key: "cabin",
       label: "Cabin",
       ok: offer.cabin === m.cabin,
-      detail: offer.cabin === m.cabin ? CABIN_LABEL[offer.cabin] : `${CABIN_LABEL[offer.cabin]} cabin`,
+      detail: offer.cabin === m.cabin ? OFFER_CABIN_LABEL[offer.cabin] : `${OFFER_CABIN_LABEL[offer.cabin]} cabin`,
     },
     {
       key: "date",

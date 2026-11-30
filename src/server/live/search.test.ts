@@ -6,7 +6,8 @@ import { readLiveConfig, type Env } from "./config";
 import type { FakeChain } from "./fake-chain";
 import { handleLiveOffers } from "./http";
 import { BadRequest, createLiveService } from "./service";
-import { BR196, defaultMandateHash, env, fakeDuffel, healthyChain, NOW_MS, OFFERS_EXPIRE, offersOn, ownerSlot, recordedOffers, roles, SESSION_KEY } from "./test-fixtures";
+import { BR196, defaultMandateHash, env, fakeDuffel, healthyChain, NOW_MS, OFFERS_EXPIRE, offersOn, ownerSlot, recordedOffers, roles, SESSION_KEY, withCabin } from "./test-fixtures";
+import { checkOffer } from "@/lib/gate";
 import { DuffelError } from "../duffel/client";
 import type { Mandate } from "@/lib/types";
 import type { FakeDuffel } from "../duffel/fake";
@@ -117,6 +118,16 @@ test("prices in other currencies use the rate table, FX_USD_RATES overrides it, 
   const chf = ok(await search(service(await healthyChain(), fakeDuffel(priced("CHF", "300.00")))));
   assert.equal(chf.offers.some((o) => o.id === BR196), false);
   assert.equal(chf.dropped, 3, "one per day searched");
+});
+
+test("an offer in another cabin still comes back, so the gate blocks it in view; only offers FlyGate can't book are left out", async () => {
+  const answer = () => recordedOffers().map((o) => (o.id === BR196 ? withCabin(o, "first") : o.owner.iata_code === "NH" ? { ...o, partial: true } : o));
+  const r = ok(await search(service(await healthyChain(), fakeDuffel(answer))));
+  const br = r.offers.find((o) => o.id === BR196)!;
+  assert.equal(br.cabin, "first");
+  assert.deepEqual(checkOffer(br, defaultMandate()).firstFail, { key: "cabin", label: "Cabin", ok: false, detail: "First cabin" });
+  assert.equal(r.offers.some((o) => o.carrierCode === "NH"), false, "a partial offer is not a fare FlyGate can book");
+  assert.equal(r.dropped, 3, "the partial offer, once per day searched");
 });
 
 test("each day reports its lowest fare before gate checks; offers expire with Duffel's earliest expiry", async () => {

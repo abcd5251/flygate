@@ -7,7 +7,7 @@ import { AirlineBadge } from "@/components/FlightCard";
 import { EmptyState, FlowBand } from "@/components/FlowBand";
 import { Card, cx, GhostButton, HashText, SourceTag } from "@/components/ui";
 import { STEP_META } from "@/lib/booking";
-import { CABIN_LABEL, formatDateLong, usd } from "@/lib/mandate";
+import { formatDateLong, OFFER_CABIN_LABEL, usd } from "@/lib/mandate";
 import { formatDuration } from "@/lib/offers";
 import { useApp } from "@/lib/store";
 
@@ -85,7 +85,7 @@ export default function TicketPage() {
               <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 <Field k="Passenger" v={state.passenger?.displayName ?? "—"} />
                 <Field k="Date" v={formatDateLong(offer.date)} />
-                <Field k="Cabin" v={CABIN_LABEL[offer.cabin]} />
+                <Field k="Cabin" v={OFFER_CABIN_LABEL[offer.cabin]} />
                 <Field k="Baggage" v={offer.baggage} />
               </dl>
               <p className="text-xs text-muted">Issued through the Duffel sandbox on the diana testnet.</p>

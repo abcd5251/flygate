@@ -7,6 +7,7 @@ import { ArrowLeftRight, ArrowRight, CalendarDays, KeyRound, ShieldCheck, Sparkl
 import { DepartureBoard } from "@/components/DepartureBoard";
 import { Card, GhostButton, Pill, PrimaryButton } from "@/components/ui";
 import { CABIN_LABEL, EXAMPLE_INTENT, formatDateLong, formatExpiry, mandateRules, parseIntent, PLACES, usd } from "@/lib/mandate";
+import { heldInEscrow } from "@/lib/booking";
 import { useApp } from "@/lib/store";
 import type { Cabin, Mandate } from "@/lib/types";
 
@@ -216,7 +217,15 @@ export default function HomePage() {
 
             <div className="flex flex-col items-stretch justify-between gap-4 md:flex-row md:items-center">
               <p className="text-sm text-ink-2">
-                {locked ? (
+                {locked && heldInEscrow(state.booking) ? (
+                  <>
+                    Your mandate is signed and a booking still holds QOR in escrow.{" "}
+                    <Link href="/checkout" className="font-bold text-brand hover:underline">
+                      Finish it on Checkout
+                    </Link>{" "}
+                    before starting a new trip.
+                  </>
+                ) : locked ? (
                   <>
                     Your mandate is signed.{" "}
                     <button type="button" onClick={reset} className="font-bold text-brand hover:underline">

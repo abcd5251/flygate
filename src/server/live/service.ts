@@ -80,6 +80,8 @@ export interface LiveServiceDeps {
   clock: Clock;
   /** How long a search waits for Duffel (default SEARCH_TIMEOUT_MS; tests shorten it). */
   searchTimeoutMs?: number;
+  /** Overrides QUOTE_DUFFEL_TIMEOUT_MS (tests). */
+  quoteTimeoutMs?: number;
 }
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
@@ -96,7 +98,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 
 const qorNumber = (uqor: bigint) => formatQor(uqor).replace(/ QOR$/, "");
 
-export function createLiveService({ chain, duffel, config, clock, searchTimeoutMs }: LiveServiceDeps): LiveService {
+export function createLiveService({ chain, duffel, config, clock, searchTimeoutMs, quoteTimeoutMs }: LiveServiceDeps): LiveService {
   const explorer = config.network.explorer;
   let keys: Promise<LiveKeys> | undefined;
   let cached: { at: number; result: Promise<LiveStatus> } | undefined;
@@ -335,7 +337,7 @@ export function createLiveService({ chain, duffel, config, clock, searchTimeoutM
     return { escrow: st.escrow as Hex };
   }
 
-  const checkoutSteps = createCheckout({ chain, duffel, config, clock, keys: liveKeys, liveEscrow });
+  const checkoutSteps = createCheckout({ chain, duffel, config, clock, keys: liveKeys, liveEscrow, duffelTimeoutMs: quoteTimeoutMs });
 
   // ---------------------------------------------------------------- /search (Duffel)
 

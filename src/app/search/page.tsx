@@ -5,13 +5,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Lock, Pause, Play, RotateCcw, ShieldCheck, Sparkles } from "lucide-react";
 import { AgentFeed } from "@/components/AgentFeed";
 import { FlightCard } from "@/components/FlightCard";
+import { HeldBookingNotice } from "@/components/HeldBookingNotice";
 import { EmptyState, FlowBand } from "@/components/FlowBand";
 import { Card, cx, GhostButton, PrimaryButton } from "@/components/ui";
 import { searchOffers } from "@/lib/chain";
 import { rankOffers } from "@/lib/gate";
 import { CABIN_LABEL, formatDateLong, formatRange, formatShortDate, usd } from "@/lib/mandate";
 import { formatDuration } from "@/lib/offers";
-import { newBooking } from "@/lib/booking";
+import { heldInEscrow, newBooking } from "@/lib/booking";
 import { liveSession, useApp } from "@/lib/store";
 import type { AgentRun, FeedItem, Offer } from "@/lib/types";
 
@@ -68,6 +69,11 @@ export default function SearchPage() {
   }
 
   function book(offer: Offer) {
+    // Never replace a booking whose QOR FlightEscrow still holds: the app would lose track of it.
+    if (heldInEscrow(latest().booking)) return;
+    // Nor book an offer Duffel no longer sells.
+    const kept = latest().search;
+    if (kept && Date.now() > kept.expiresAt) return;
     update((s) => ({
       ...s,
       agent: s.agent ? { ...s.agent, phase: "handoff", countdown: undefined } : s.agent,
@@ -77,6 +83,7 @@ export default function SearchPage() {
   }
 
   function searchAgain() {
+    if (heldInEscrow(latest().booking)) return;
     update((s) => ({ ...s, search: undefined, agent: undefined, booking: undefined }));
     setRunId((n) => n + 1);
   }
@@ -86,6 +93,8 @@ export default function SearchPage() {
     if (!ready || !state.signed || startedRef.current) return;
     // Keep a finished or paused run; restart one that was interrupted by navigating away.
     if (state.agent && (state.agent.phase === "handoff" || state.agent.phase === "paused")) return;
+    // A booking still holds QOR in escrow: the agent doesn't search or book until it settles.
+    if (heldInEscrow(state.booking)) return;
     startedRef.current = true;
     let cancelled = false;
     const signedHash = state.signed.hash;
@@ -120,6 +129,12 @@ export default function SearchPage() {
         const skipped = r.days.filter((d) => d.status === "skipped");
         if (skipped.length) push(feed("agent", `Your window is longer than 7 days: searched the first 7, skipped ${skipped.length}`));
         if (r.dropped) push(feed("agent", `Left out ${r.dropped} offer${r.dropped === 1 ? "" : "s"} FlyGate can't price in US$`));
+      }
+      // Offers kept from an earlier run may have expired meanwhile: the agent books none of them.
+      if (Date.now() > found.expiresAt) {
+        push(feed("agent", "These Duffel offers have expired, so the agent won't book one. Search again for current prices.", "block"));
+        setRun((r) => ({ ...r, phase: "paused" }));
+        return;
       }
       const all = found.offers;
       const ranked = rankOffers(all, m);
@@ -159,6 +174,11 @@ export default function SearchPage() {
         await wait(1000);
       }
       if (cancelled || latest().agent?.phase === "paused") return;
+      if (Date.now() > found.expiresAt) {
+        push(feed("agent", "The offers expired during the countdown, so the agent won't book. Search again for current prices.", "block"));
+        setRun((r) => ({ ...r, phase: "paused" }));
+        return;
+      }
       book(pick);
     })();
 
@@ -253,6 +273,8 @@ export default function SearchPage() {
           </Card>
         )}
 
+        {heldInEscrow(state.booking) && <HeldBookingNotice booking={state.booking} />}
+
         {expired && !state.booking && (
           <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
             <p className="text-sm text-ink">These Duffel offers have expired. Search again for current prices.</p>
@@ -301,7 +323,7 @@ export default function SearchPage() {
                 {run.phase === "checking" && "The gate is checking each offer…"}
                 {run.phase === "ranking" && "The agent is ranking flights that passed…"}
                 {run.phase === "countdown" && `The agent picked ${pick?.flightNo}. Booking now.`}
-                {run.phase === "paused" && (pick ? "Auto-booking paused. Pick a flight yourself." : search ? "No flight passed the gate" : "The Duffel search failed")}
+                {run.phase === "paused" && (expired ? "These offers have expired" : pick ? "Auto-booking paused. Pick a flight yourself." : search ? "No flight passed the gate" : "The Duffel search failed")}
                 {(run.phase === "handoff" || run.phase === "idle" || run.phase === "parsing") && "Agent search"}
               </p>
               <p className="text-sm text-white/85">
@@ -359,7 +381,7 @@ export default function SearchPage() {
                   <RotateCcw className="size-4" /> Search again
                 </GhostButton>
               )}
-              {run.phase === "paused" && pick && (
+              {run.phase === "paused" && pick && !expired && (
                 <PrimaryButton className="mt-4 w-full" onClick={() => book(pick)}>
                   <Play className="size-4" /> Let the agent book {pick.flightNo}
                 </PrimaryButton>

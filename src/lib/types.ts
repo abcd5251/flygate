@@ -1,4 +1,6 @@
 export type Cabin = "economy" | "premium" | "business";
+/** An offer's cabin: a mandate's three, or First, which no mandate allows (the gate blocks it). */
+export type OfferCabin = Cabin | "first";
 
 export type Place = {
   code: string;
@@ -53,7 +55,7 @@ export type Offer = {
   durationMin: number;
   stops: number;
   via?: string;
-  cabin: Cabin;
+  cabin: OfferCabin;
   refundable: boolean;
   baggage: string;
   /** Duffel's total converted to whole US$, rounded up (ADR-0004). */
@@ -75,7 +77,7 @@ export type OfferSearch =
       ok: true;
       offers: Offer[];
       days: SearchDay[];
-      /** Offers left out because FlyGate can't price or describe them (currency, cabin). */
+      /** Offers left out because FlyGate can't book them: no US$ rate for the currency, or not a whole one-way fare. */
       dropped: number;
       /** Unix ms: the earliest offer expiry; search again after it. */
       expiresAt: number;
@@ -185,6 +187,8 @@ export type Booking = {
   bookingId?: string;
   /** Live: the quoted price in QOR on diana ("3.89"), shown next to the US$ price (D-14). */
   priceQor?: string;
+  /** Live: the chain shows this booking Refunded, so its QOR and ticket are back in the mandate. */
+  refunded?: boolean;
 };
 
 export type FeedItem = {

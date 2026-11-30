@@ -1,4 +1,4 @@
-import type { Cabin, Mandate, PassengerInput, Place } from "./types";
+import type { Cabin, Mandate, OfferCabin, PassengerInput, Place } from "./types";
 
 export const PLACES: Record<string, Place> = {
   TPE: { code: "TPE", city: "Taipei", airportName: "Taoyuan International", airports: ["TPE"] },
@@ -27,6 +27,9 @@ export const CABIN_LABEL: Record<Cabin, string> = {
   premium: "Premium economy",
   business: "Business",
 };
+
+/** Cabin names for offers, which can also be First. */
+export const OFFER_CABIN_LABEL: Record<OfferCabin, string> = { ...CABIN_LABEL, first: "First" };
 
 export const DEMO_YEAR = 2026;
 export const USD_TO_TWD = 32;

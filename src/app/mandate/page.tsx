@@ -7,12 +7,14 @@ import { ArrowRight, CheckCircle2, Lock, ShieldCheck } from "lucide-react";
 import { BoardingPass } from "@/components/BoardingPass";
 import { FlowBand } from "@/components/FlowBand";
 import { Card, HashText, PrimaryButton, SourceTag } from "@/components/ui";
+import { HeldBookingNotice } from "@/components/HeldBookingNotice";
 import { WalletModal } from "@/components/WalletModal";
 import { keccak256, type Hex } from "viem";
 import { CHAIN, liveChain, liveOwner, shortAddr, type ChainStatus, type MandatePlan } from "@/lib/chain";
 import { formatExpiry, mandateRules, usd } from "@/lib/mandate";
 import { encryptPassenger } from "@/lib/pq";
 import { connectQorex, isRejection, newSessionKey, QOREX_INSTALL_URL, signAndBroadcast } from "@/lib/qorex";
+import { heldInEscrow } from "@/lib/booking";
 import { useApp } from "@/lib/store";
 import type { LiveAddresses, PassengerInput } from "@/lib/types";
 
@@ -264,7 +266,8 @@ export default function MandatePage() {
                   <ShieldCheck className="size-4 shrink-0" />
                   You sign in your own QoreX wallet. FlyGate never sees your keys or recovery phrase.
                 </p>
-                <PrimaryButton className="w-full py-4" disabled={!passengerReady || live?.available === false} onClick={() => setWalletOpen(true)}>
+                {heldInEscrow(state.booking) && <HeldBookingNotice booking={state.booking} />}
+                <PrimaryButton className="w-full py-4" disabled={!passengerReady || live?.available === false || heldInEscrow(state.booking)} onClick={() => setWalletOpen(true)}>
                   {!state.wallet ? "Connect QoreX and sign" : "Sign with QoreX"}
                 </PrimaryButton>
                 {live?.available === false ? (

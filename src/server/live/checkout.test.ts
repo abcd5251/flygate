@@ -10,8 +10,8 @@ import { readLiveConfig, type Env } from "./config";
 import { fakeCosmosHash, type FakeChain } from "./fake-chain";
 import { handleLiveCheckout } from "./http";
 import { BadRequest, createLiveService } from "./service";
-import { BR196, env, ESCROW, fakeDuffel, healthyChain, NOW_MS, ownerSlot, roles, SESSION_KEY } from "./test-fixtures";
-import type { FakeDuffel } from "../duffel/fake";
+import { BR196, env, ESCROW, fakeDuffel, healthyChain, NOW_MS, offersOn, ownerSlot, roles, SESSION_KEY, WEI_PER_QOR, withCabin } from "./test-fixtures";
+import { FakeDuffel } from "../duffel/fake";
 
 /** EVA Air BR 196 on 2026-12-20: TPE -> NRT, economy, refundable, 319.50 USD (US$320). */
 const OFFER = { id: BR196, date: "2026-12-20", refundable: true };
@@ -290,6 +290,48 @@ test("an offer Duffel no longer sells is refused before anything is signed: sear
   const late = await quoteOf(createLiveService({ chain, duffel: fakeDuffel(), config: readLiveConfig(env()), clock: { now: () => NOW_MS + 31 * 60_000 } }));
   assert.equal((late as { code?: string }).code, "offer expired", "past Duffel's expires_at");
   assert.equal(chain.broadcasts().length, 0);
+});
+
+test("quote refuses before signing when the budget can't pay the fare, e.g. while an earlier booking holds QOR in escrow", async () => {
+  const slot = await ownerSlot();
+  const chain = await healthyChain();
+  chain.state.mandates[slot] = { ...chain.state.mandates[slot], budgetWei: BigInt(294) * (WEI_PER_QOR / BigInt(100)) };
+  const q = await quoteOf(service(chain));
+  assert.deepEqual(q, {
+    ok: false,
+    code: "budget too low",
+    reason: "Your budget holds 2.94 QOR but this fare is 3.2 QOR. A booking that wasn't ticketed may still hold QOR in escrow; it returns to your budget once refunded after its ticket window.",
+  });
+  assert.equal(chain.broadcasts().length, 0);
+});
+
+test("quote refuses before signing when the mandate has no ticket left (used, or held by a booking in escrow)", async () => {
+  const slot = await ownerSlot();
+  const chain = await healthyChain();
+  chain.state.mandates[slot] = { ...chain.state.mandates[slot], ticketsUsed: 5, maxTickets: 5 };
+  const q = await quoteOf(service(chain));
+  assert.deepEqual(q, {
+    ok: false,
+    code: "no tickets left",
+    reason: "This mandate's tickets are all used or held by a booking in escrow. A booking that wasn't ticketed frees its ticket once refunded after its ticket window.",
+  });
+});
+
+test("quote gives up on Duffel after its timeout, and signs nothing", async () => {
+  const chain = await healthyChain();
+  const duffel = fakeDuffel();
+  duffel.hang(BR196);
+  const svc = createLiveService({ chain, duffel, config: readLiveConfig(env()), clock: { now: () => NOW_MS }, quoteTimeoutMs: 50 });
+  const q = await quoteOf(svc);
+  assert.deepEqual(q, { ok: false, code: "duffel error", reason: "Could not get the offer from Duffel: timeout · Duffel did not answer in time" });
+});
+
+test("an offer in a cabin no mandate can allow (First) is refused before signing", async () => {
+  const chain = await healthyChain();
+  const first = (date: string) => offersOn(date).map((o) => (o.id === BR196 ? withCabin(o, "first") : o));
+  const duffel = new FakeDuffel(first, () => first("2026-12-20"));
+  const q = await quoteOf(service(chain, env(), duffel));
+  assert.deepEqual(q, { ok: false, code: "cabin not allowed", reason: "This offer is First, outside your mandate's Economy; the agent won't book it" });
 });
 
 test("the Fare jumps and Booking fails steps are gone: farecap and cancel are unknown steps", async () => {

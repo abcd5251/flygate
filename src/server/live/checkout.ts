@@ -19,9 +19,9 @@ import {
   type Quote,
   type TicketProof,
 } from "@/lib/escrow";
-import { usd } from "@/lib/mandate";
+import { OFFER_CABIN_LABEL, CABIN_LABEL, usd } from "@/lib/mandate";
 import type { Cabin, ChainTx, Mandate, Offer } from "@/lib/types";
-import type { DuffelClient, DuffelOffer } from "../duffel/client";
+import { DuffelError, type DuffelClient, type DuffelOffer } from "../duffel/client";
 import { toOffer } from "../duffel/offer";
 import type { Hex, ServerChain } from "./chain";
 import type { LiveConfig } from "./config";
@@ -61,6 +61,8 @@ export type CheckoutStep = (typeof CHECKOUT_STEPS)[number];
 export const QUOTE_TTL_SECONDS = 20 * 60;
 /** Seconds the merchant has to confirm the ticket after book() (D-15). */
 export const TICKET_WINDOW_SECONDS = 600;
+/** The quote gives up on Duffel's latest answer for the offer after this long (ms). */
+export const QUOTE_DUFFEL_TIMEOUT_MS = 10_000;
 
 const CABINS: Record<Cabin, EscrowCabin> = { economy: EscrowCabin.Economy, premium: EscrowCabin.PremiumEconomy, business: EscrowCabin.Business };
 const BOOKING_ID_RE = /^0x[0-9a-fA-F]{64}$/;
@@ -104,7 +106,7 @@ export function parsePnr(raw: unknown): string {
 
 /** An offer as FlightEscrow's Quote (D-15). Cities are the mandate's city codes. */
 export function offerQuote(o: {
-  offer: Offer;
+  offer: Offer & { cabin: Cabin };
   mandate: Mandate;
   merchant: Hex;
   /** FlyGate's agent: book()'s msg.sender. */
@@ -145,6 +147,8 @@ export interface CheckoutDeps {
   /** The deployed FlightEscrow when Live is available, else why not (cached status, D-27). */
   liveEscrow(): Promise<{ escrow: Hex } | { code: string; reason: string }>;
   keys(): Promise<LiveKeys>;
+  /** Overrides QUOTE_DUFFEL_TIMEOUT_MS (tests). */
+  duffelTimeoutMs?: number;
 }
 
 /** What the server keeps per quoted booking: everything later steps build their txs from. */
@@ -170,10 +174,44 @@ export function mandateRefusal(state: MandateState, expectedHash: Hex, nowMs: nu
   return undefined;
 }
 
+/**
+ * The owner's on-chain mandate, when this session (its control hash) set it with these rules and
+ * it is still open; else why the agent may not act under it. Search and quote both start here.
+ */
+export async function sessionMandate(
+  chain: ServerChain,
+  o: { escrow: Hex; mandate: Mandate; owner: Hex; agent: Hex; controlHash: Hex; nowMs: number },
+): Promise<{ state: MandateState } | { code: string; reason: string }> {
+  let state: MandateState;
+  try {
+    state = await readMandate(chain, o.escrow, o.owner, o.agent);
+  } catch (err) {
+    return { code: "rpc error", reason: `Could not read the owner's mandate: ${errorText(err)}` };
+  }
+  return mandateRefusal(state, mandateHashOf(o), o.nowMs) ?? { state };
+}
+
+const ESCROW_HOLD = "A booking that wasn't ticketed";
+
+/** Why the mandate can't pay for this fare now, before anything is signed; undefined when it can. */
+function spendRefusal(state: MandateState, priceUqor: bigint): { code: string; reason: string } | undefined {
+  if (state.ticketsUsed >= state.maxTickets) {
+    return { code: "no tickets left", reason: `This mandate's tickets are all used or held by a booking in escrow. ${ESCROW_HOLD} frees its ticket once refunded after its ticket window.` };
+  }
+  const budgetUqor = state.budgetWei / WEI_PER_UQOR;
+  if (budgetUqor < priceUqor) {
+    return {
+      code: "budget too low",
+      reason: `Your budget holds ${qorNumber(budgetUqor)} QOR but this fare is ${qorNumber(priceUqor)} QOR. ${ESCROW_HOLD} may still hold QOR in escrow; it returns to your budget once refunded after its ticket window.`,
+    };
+  }
+  return undefined;
+}
+
 /** One cached step: whether it broadcast, and the response the client got. */
 type Cached = { broadcast: boolean; response: CheckoutResponse; ok: boolean };
 
-export function createCheckout({ chain, duffel, config, clock, liveEscrow, keys }: CheckoutDeps) {
+export function createCheckout({ chain, duffel, config, clock, liveEscrow, keys, duffelTimeoutMs = QUOTE_DUFFEL_TIMEOUT_MS }: CheckoutDeps) {
   const tx = txFactory(clock, config.network.explorer);
   const quotes = new Map<Hex, QuotedBooking>();
   /** Idempotency table, keyed `${step}:${bookingId}` (D-28). */
@@ -210,28 +248,33 @@ export function createCheckout({ chain, duffel, config, clock, liveEscrow, keys 
     const k = await keys();
     const agent = k.roles.agent.signer.address;
     // Only the browser that set the owner's on-chain mandate may make the agent book under it.
-    let state: MandateState;
-    try {
-      state = await readMandate(chain, live.escrow, owner.evm, agent);
-    } catch (err) {
-      return refusedQuote("rpc error", `Could not read the owner's mandate: ${errorText(err)}`);
-    }
-    const refusal = mandateRefusal(state, mandateHashOf({ mandate, owner: owner.evm, agent, controlHash }), clock.now());
-    if (refusal) return refusedQuote(refusal.code, refusal.reason);
+    const held = await sessionMandate(chain, { escrow: live.escrow, mandate, owner: owner.evm, agent, controlHash, nowMs: clock.now() });
+    if (!("state" in held)) return refusedQuote(held.code, held.reason);
 
     // The price is Duffel's latest for this offer, never one the browser sent (ADR-0004).
     let latest: DuffelOffer | undefined;
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), duffelTimeoutMs);
     try {
-      latest = await duffel.getOffer(offerId);
+      latest = await duffel.getOffer(offerId, abort.signal);
     } catch (err) {
-      return refusedQuote("duffel error", `Could not get the offer from Duffel: ${errorText(err)}`);
+      return refusedQuote("duffel error", `Could not get the offer from Duffel: ${err instanceof DuffelError ? `${err.code} · ${err.message}` : errorText(err)}`);
+    } finally {
+      clearTimeout(timer);
     }
     if (!latest || !(Date.parse(latest.expires_at) > clock.now())) return refusedQuote("offer expired", "Duffel no longer sells this offer; search again");
     const offer = toOffer(latest, config.usdPer);
     if (!offer) return refusedQuote("unsupported offer", `FlyGate can't price this offer (${latest.total_currency}); pick another`);
+    if (offer.cabin === "first") {
+      return refusedQuote("cabin not allowed", `This offer is ${OFFER_CABIN_LABEL[offer.cabin]}, outside your mandate's ${CABIN_LABEL[mandate.cabin]}; the agent won't book it`);
+    }
     const priceUsd = offer.priceUsd;
+    const priceUqor = usdToUqor(priceUsd, config.uqorPerUsd);
+    // book() would revert on either; say why while nothing is signed or sent.
+    const cannotPay = spendRefusal(held.state, priceUqor);
+    if (cannotPay) return refusedQuote(cannotPay.code, cannotPay.reason);
     const q = offerQuote({
-      offer,
+      offer: { ...offer, cabin: offer.cabin },
       mandate,
       merchant: k.roles.merchant.account.evm,
       agent,
@@ -247,7 +290,6 @@ export function createCheckout({ chain, duffel, config, clock, liveEscrow, keys 
     // The merchant's bootstrap-registered key, the one pqcKeyStatus returns (D-32).
     const signature = signMessage(quoteMessage(q, domain), k.merchantPqc.secretKey);
     const id = bookingIdOf(q);
-    const priceUqor = usdToUqor(priceUsd, config.uqorPerUsd);
     quotes.set(id, { quote: q, signature, domain, owner, controlHash, priceUsd, priceUqor });
     return { ok: true, quoteId: id, bookingId: id, priceUsd, priceQor: qorNumber(priceUqor), sigBytes: sigBytes(signature), sigPreview: sigPreview(signature), source: "live" };
   }

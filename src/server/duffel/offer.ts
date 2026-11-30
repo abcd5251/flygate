@@ -1,9 +1,9 @@
 import "server-only";
-import type { Cabin, Offer } from "@/lib/types";
+import type { Cabin, Offer, OfferCabin } from "@/lib/types";
 import type { DuffelCabin, DuffelOffer } from "./client";
 
 export const DUFFEL_CABIN: Record<Cabin, DuffelCabin> = { economy: "economy", premium: "premium_economy", business: "business" };
-const CABIN_OF: Record<string, Cabin> = { economy: "economy", premium_economy: "premium", business: "business" };
+const CABIN_OF: Record<string, OfferCabin> = { economy: "economy", premium_economy: "premium", business: "business", first: "first" };
 
 /** Card colors, picked by carrier code so an airline keeps its color across searches. */
 const PALETTE = ["#3264ff", "#e5484d", "#0e9384", "#7a5af8", "#dd2590", "#f79009", "#2e90fa", "#12b76a"];
@@ -25,8 +25,9 @@ function isoMinutes(d: string): number | undefined {
 const minutesBetween = (a: string, b: string) => Math.round((Date.parse(`${b}Z`) - Date.parse(`${a}Z`)) / 60_000);
 
 /**
- * A Duffel offer as FlyGate's Offer (ADR-0004), or undefined when FlyGate can't price it (no rate
- * for its currency) or describe it (a cabin outside the mandate's three, a partial offer).
+ * A Duffel offer as FlyGate's Offer (ADR-0004), or undefined when FlyGate can't book it: no rate
+ * for its currency, or not a whole one-way fare (partial, several slices). A cabin no mandate
+ * allows (First) still maps, so the gate blocks it where the owner can see it.
  * Prices are converted to whole US$ and rounded up, so the gate never sees less than the fare.
  * An offer that doesn't say it is refundable counts as non-refundable.
  */
