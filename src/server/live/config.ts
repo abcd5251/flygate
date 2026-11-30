@@ -48,8 +48,27 @@ export interface LiveConfig {
   /** uqor per US$ (LIVE_QOR_PER_USD in QOR, 6 decimals). */
   uqorPerUsd: bigint;
   network: LiveNetwork;
+  /** DUFFEL_TEST_TOKEN: the agent searches Duffel test mode with it. Secret: never log or return it. */
+  duffelToken?: string;
+  /** US$ per unit of each currency Duffel may price in (ADR-0004); FX_USD_RATES overrides. */
+  usdPer: Record<string, number>;
   /** Settings that are set but unusable (the status check reports the first one). */
   problems: string[];
+}
+
+/** Fixed rates, US$ per unit (late 2026, rounded). Offers in any other currency are dropped. */
+export const DEFAULT_USD_PER: Record<string, number> = { USD: 1, EUR: 1.05, GBP: 1.27, TWD: 0.031, JPY: 0.0067 };
+
+/** FX_USD_RATES="EUR=1.08,GBP=1.3" on top of the defaults. */
+export function parseUsdRates(value: string | undefined): { usdPer: Record<string, number>; problem?: string } {
+  const usdPer = { ...DEFAULT_USD_PER };
+  if (!value) return { usdPer };
+  for (const part of value.split(",")) {
+    const m = /^\s*([A-Z]{3})\s*=\s*(\d+(?:\.\d+)?)\s*$/.exec(part);
+    if (!m || Number(m[2]) <= 0) return { usdPer: { ...DEFAULT_USD_PER }, problem: 'FX_USD_RATES must look like "EUR=1.05,GBP=1.27"' };
+    usdPer[m[1]] = Number(m[2]);
+  }
+  return { usdPer };
 }
 
 export type Env = Record<string, string | undefined>;
@@ -84,8 +103,12 @@ export function readLiveConfig(env: Env): LiveConfig {
       problems.push("LIVE_QOR_PER_USD is not a QOR amount (e.g. 0.01)");
     }
   }
+  const fx = parseUsdRates(get("FX_USD_RATES"));
+  if (fx.problem) problems.push(fx.problem);
   return {
     liveMode: get("LIVE_MODE") === "on",
+    duffelToken: get("DUFFEL_TEST_TOKEN"),
+    usdPer: fx.usdPer,
     mnemonics,
     escrowAddress: get("FLIGHT_ESCROW_ADDRESS"),
     deployBlock: block && /^\d+$/.test(block) ? BigInt(block) : undefined,

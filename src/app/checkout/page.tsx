@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, Check, CheckCircle2, ExternalLink, Lock, RotateCcw, ShieldX, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, CheckCircle2, ExternalLink, Lock, ShieldX, X } from "lucide-react";
 import { AirlineBadge } from "@/components/FlightCard";
 import { EmptyState, FlowBand } from "@/components/FlowBand";
 import { Card, cx, GhostButton, HashText, Pill, PrimaryButton, SourceTag, Spinner } from "@/components/ui";
-import { newBooking, STEP_META } from "@/lib/booking";
+import { heldInEscrow, newBooking, STEP_META } from "@/lib/booking";
 import { explorerAddressUrl, fakeHash, fakePnr, liveChain, shortAddr, type ChainStatus, type OnchainTxRef } from "@/lib/chain";
 import { checkOffer, rankOffers } from "@/lib/gate";
 import { formatDateLong, usd } from "@/lib/mandate";
-import { OFFERS, formatDuration } from "@/lib/offers";
+import { formatDuration } from "@/lib/offers";
 import { liveSession, useApp } from "@/lib/store";
 import type { Booking, BookingStep, BookingStepKey, ChainTx } from "@/lib/types";
 
@@ -19,13 +19,10 @@ const ACTOR_LABEL = { merchant: "Merchant", chain: "Chain", agent: "Agent", gate
 const ACTOR_TONE = { merchant: "muted", chain: "pq", agent: "brand", gate: "pass" } as const;
 const REAL_CRYPTO: BookingStepKey[] = ["quote", "verify", "proof"];
 /** Live steps that broadcast: after a reload they are looked up on-chain, never just resent (D-28). */
-const RECOVERABLE: BookingStepKey[] = ["lock", "proof", "refund"];
+const RECOVERABLE: BookingStepKey[] = ["lock", "proof"];
 
-/**
- * A failed step that stops the run. The order step's Duffel failure is the Booking fails
- * scenario, not a failure of the run: the refund step follows it.
- */
-const stopsRun = (st: BookingStep) => st.status === "failed" && st.key !== "order";
+/** A failed step stops the run. */
+const stopsRun = (st: BookingStep) => st.status === "failed";
 
 /** The step fields that come from a chain tx: its hash, where it came from and its explorer link. */
 function txStep(tx: ChainTx): Pick<BookingStep, "hash" | "source" | "explorerUrl"> {
@@ -44,7 +41,7 @@ export default function CheckoutPage() {
   const router = useRouter();
   const { state, ready, update, wait, latest, addTx } = useApp();
   const booking = state.booking;
-  const offer = OFFERS.find((o) => o.id === booking?.offerId);
+  const offer = booking?.offer;
   const releaseRef = useRef<ChainTx | null>(null);
   const [stay, setStay] = useState(false);
   /** Bumped by "Try again" so the runner starts over from the failed step. */
@@ -79,19 +76,7 @@ export default function CheckoutPage() {
 
     function quoteInput() {
       const s = latest();
-      return { offerId: offer!.id, scenario: s.booking!.scenario, mandate: s.draft, mandateHash: s.signed?.hash, session: liveSession(s) };
-    }
-
-    /** The refund step is done: the booking ends refunded and the budget gives the fare back. */
-    function refunded(amount: number, patch: Partial<BookingStep>) {
-      update((st) => ({
-        ...st,
-        spentUsd: Math.max(0, st.spentUsd - amount),
-        refundedUsd: st.refundedUsd + amount,
-        booking: st.booking
-          ? { ...st.booking, status: "refunded", steps: st.booking.steps.map((x) => (x.key === "refund" ? { ...x, ...patch } : x)) }
-          : st.booking,
-      }));
+      return { offerId: offer!.id, mandate: s.draft, mandateHash: s.signed?.hash, session: liveSession(s) };
     }
 
     /**
@@ -144,14 +129,8 @@ export default function CheckoutPage() {
         });
         return "next";
       }
-      if (key === "refund" && r.state === "Refunded" && r.refunded) {
-        const amount = b.quotedPriceUsd ?? b.priceUsd;
-        addTx(found(`Refund ${usd(amount)}`, "Refunded · FlightEscrow.cancel()", r.refunded));
-        const detail = `${b.priceQor ?? "?"} QOR back to your refund address · found on-chain after a reload (Refunded event)`;
-        refunded(amount, { status: "done", detail, actor: "merchant", msg: "Refunded · FlightEscrow.cancel()", hash: r.refunded.hash, explorerUrl: r.refunded.explorerUrl, source: "live", at: Date.now() });
-        return "stop";
-      }
       if (key === "proof" && r.state === "Refunded") {
+        patchBooking((bk) => ({ ...bk, refunded: true }));
         setStep(key, { status: "failed", detail: "Booking already refunded on-chain (Refunded event); nothing was sent", actor: "merchant", source: "live", at: Date.now() });
         return "stop";
       }
@@ -164,7 +143,7 @@ export default function CheckoutPage() {
       const m = s.draft;
       setStep(key, { status: "running" });
       // The minimum animation time; a Live step then also waits for the chain (D-30).
-      await wait(key === "order" ? 1500 : key === "refund" ? 1200 : 1000);
+      await wait(key === "order" ? 1500 : 1000);
       if (cancelled) return "stop";
 
       switch (key) {
@@ -190,22 +169,13 @@ export default function CheckoutPage() {
           const price = b.quotedPriceUsd ?? offer!.priceUsd;
           const v = checkOffer(offer!, m, price);
           if (!v.ok) {
-            const stopped = `${v.firstFail?.detail}. The agent stopped before paying.`;
-            // Still running while the contract check runs: a failed step on a running booking
-            // would show the "Live step failed" callout for this expected refusal.
-            setStep(key, { detail: stopped });
-            const cap = await chain.checkFareCap({ offerId: offer!.id, priceUsd: price, maxFareUsd: m.maxFareUsd, bookingId: b.bookingId });
-            if (cancelled) return "stop";
-            if (cap.tx) addTx(cap.tx);
-            // Live: the contract's own refusal, read with eth_call; no tx, no hash (D-17).
-            const onChain = cap.source === "live" ? (cap.readResult ?? `On-chain check failed: ${cap.code ?? "error"} · ${cap.detail ?? ""}`) : undefined;
-            setStep(key, {
-              status: "failed",
-              detail: onChain ? `${stopped} ${onChain}` : stopped,
-              ...(cap.source === "live" ? { source: "live" as const, readResult: cap.readResult } : {}),
-              at: Date.now(),
-            });
-            update((st) => ({ ...st, booking: st.booking ? { ...st.booking, status: "blocked" } : st.booking }));
+            // Duffel's latest price (or the offer) no longer fits the mandate: stop before paying.
+            update((st) => ({
+              ...st,
+              booking: st.booking
+                ? { ...st.booking, status: "blocked", steps: st.booking.steps.map((x) => (x.key === key ? { ...x, status: "failed", detail: `${v.firstFail?.detail}. The agent stopped before paying.`, at: Date.now() } : x)) }
+                : st.booking,
+            }));
             return "stop";
           }
           setStep(key, { status: "done", detail: v.checks.map((c) => c.detail).join(" · "), at: Date.now() });
@@ -224,31 +194,8 @@ export default function CheckoutPage() {
           return "next";
         }
         case "order": {
-          if (b.scenario === "order_fail") {
-            // The refund runs as its own step, so a reload can resume it.
-            setStep(key, { status: "failed", detail: "Duffel: offer_no_longer_available (sold out)", at: Date.now() });
-            patchBooking((bk) => ({ ...bk, steps: [...bk.steps.filter((st) => st.status !== "pending"), { key: "refund", status: "pending" }] }));
-            return "next";
-          }
           setStep(key, { status: "done", detail: `Airline order ord_${fakeHash().slice(2, 14)} created (Duffel sandbox)`, at: Date.now() });
           return "next";
-        }
-        case "refund": {
-          const amount = b.quotedPriceUsd ?? b.priceUsd;
-          const r = await chain.cancelBooking({ offerId: offer!.id, amountUsd: amount, bookingId: b.bookingId, session: liveSession(latest()) });
-          if (cancelled) return "stop";
-          const tx = r.tx;
-          if (!tx.ok) {
-            // The fare stays locked; the failure callout shows the bookingId and when it refunds (D-26).
-            setStep(key, { ...failedTx(tx), actor: "merchant" });
-            return "stop";
-          }
-          addTx(tx);
-          // Live: the merchant signed the CancelProof, the agent EOA submitted cancel() (D-19),
-          // then one balance read of the refund address shows the money is back (D-18, D-10).
-          const detail = `${b.priceQor ?? "?"} QOR back to your budget in FlightEscrow (${shortAddr(r.refundTo ?? "", 8, 4)}) · submitted by agent · ${r.balanceQor ? `budget now ${r.balanceQor}` : (r.readError ?? "budget not read")}`;
-          refunded(amount, { status: "done", detail, actor: "merchant", msg: "Refunded · FlightEscrow.cancel()", readResult: r.readResult, ...txStep(tx), at: Date.now() });
-          return "stop";
         }
         case "ticket": {
           const pnr = fakePnr();
@@ -357,14 +304,13 @@ export default function CheckoutPage() {
 
   const m = state.draft;
   const price = booking.quotedPriceUsd ?? booking.priceUsd;
-  const alternative = rankOffers(OFFERS, m).passed.find((o) => o.id !== offer.id);
+  const alternative = state.search ? rankOffers(state.search.offers, m).passed.find((o) => o.id !== offer.id) : undefined;
+  const blockedBy = booking.steps.find((s) => s.key === "rules" && s.status === "failed");
   const locked = booking.steps.find((s) => s.key === "lock")?.status === "done";
-  const liveDone = (key: BookingStepKey) => booking.steps.some((s) => s.key === key && s.status === "done" && s.source === "live" && !!s.hash);
   // A step failed (timeout, RPC error, revert): nothing is resent until the owner asks (D-26).
-  // The order step's Duffel failure is handled by the refund step, not here.
   const liveFailed = booking.status === "running" ? booking.steps.find(stopsRun) : undefined;
   // book() succeeded on diana but neither payout nor refund did: the QOR waits in FlightEscrow.
-  const stuckInEscrow = liveDone("lock") && !liveDone("proof") && !liveDone("refund") && !!liveFailed;
+  const stuckInEscrow = heldInEscrow(booking) && !!liveFailed;
 
   /**
    * Run the failed step again. It restarts as "running", so a step that broadcasts first asks
@@ -377,11 +323,12 @@ export default function CheckoutPage() {
 
   function retryWith(o: typeof offer) {
     if (!o) return;
-    update((s) => ({ ...s, booking: newBooking(o, "normal") }));
+    update((s) => ({ ...s, booking: newBooking(o) }));
   }
 
+  /** Back to /search for fresh Duffel offers (an offer may have expired or moved). */
   function searchAgain() {
-    update((s) => ({ ...s, booking: undefined, agent: undefined }));
+    update((s) => ({ ...s, booking: undefined, agent: undefined, search: undefined }));
     router.push("/search");
   }
 
@@ -394,7 +341,7 @@ export default function CheckoutPage() {
           {booking.status === "blocked" && (
             <Callout tone="block" icon={<ShieldX className="size-6" />} title="Blocked by the gate">
               <p>
-                The final quote jumped to <b>{usd(price)}</b>, over your {usd(m.maxFareUsd)} cap. The agent stopped before paying. Nothing left your wallet.
+                {blockedBy?.detail ?? "The offer no longer fits your mandate. The agent stopped before paying."} Nothing left your wallet.
               </p>
               <div className="mt-4 flex flex-wrap gap-3">
                 {alternative && (
@@ -412,15 +359,7 @@ export default function CheckoutPage() {
               {stuckInEscrow && <EscrowNotice bookingId={booking.bookingId} />}
               <div className="mt-4 flex flex-wrap gap-3">
                 <PrimaryButton onClick={tryAgain}>Try again</PrimaryButton>
-                {!liveDone("lock") && <GhostButton onClick={searchAgain}>Back to search</GhostButton>}
-              </div>
-            </Callout>
-          )}
-          {booking.status === "refunded" && (
-            <Callout tone="warn" icon={<RotateCcw className="size-6" />} title={`Booking failed. ${usd(price)} refunded.`}>
-              <p>No ticket, no payout. The contract refunded you automatically.</p>
-              <div className="mt-4 flex flex-wrap gap-3">
-                <PrimaryButton onClick={searchAgain}>Search again</PrimaryButton>
+                {!heldInEscrow(booking) && <GhostButton onClick={searchAgain}>Back to search</GhostButton>}
               </div>
             </Callout>
           )}
@@ -506,7 +445,7 @@ export default function CheckoutPage() {
 
           <Card className="p-5">
             <p className="mb-3 text-sm font-bold text-muted">Budget</p>
-            <Budget max={m.maxFareUsd} used={booking.status === "refunded" ? 0 : locked ? price : 0} pending={!locked ? price : 0} />
+            <Budget max={m.maxFareUsd} used={locked ? price : 0} pending={!locked ? price : 0} />
             <p className="mt-3 text-xs text-ink-2">Only you can raise the cap, in your QoreX wallet.</p>
           </Card>
 

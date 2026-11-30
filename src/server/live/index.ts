@@ -1,9 +1,10 @@
 import "server-only";
+import { createDuffelClient } from "../duffel/client";
 import { readLiveConfig } from "./config";
 import { createDianaChain } from "./diana";
 import { createLiveService, type LiveService } from "./service";
 
-export { handleLiveCheckout, handleLiveMandate, handleLiveStatus } from "./http";
+export { handleLiveCheckout, handleLiveMandate, handleLiveOffers, handleLiveStatus } from "./http";
 
 const globalForLive = globalThis as typeof globalThis & { __flygateLive?: LiveService };
 
@@ -16,6 +17,8 @@ export function getLiveService(): LiveService {
     const config = readLiveConfig(process.env);
     globalForLive.__flygateLive = createLiveService({
       chain: createDianaChain(config.network, config.mnemonics),
+      // Without a token the search refuses before calling Duffel; the client is never used.
+      duffel: createDuffelClient(config.duffelToken ?? ""),
       config,
       clock: { now: () => Date.now() },
     });

@@ -1,4 +1,6 @@
 export type Cabin = "economy" | "premium" | "business";
+/** An offer's cabin: a mandate's three, or First, which no mandate allows (the gate blocks it). */
+export type OfferCabin = Cabin | "first";
 
 export type Place = {
   code: string;
@@ -47,18 +49,40 @@ export type Offer = {
   depart: string; // HH:mm
   arrive: string;
   from: string;
-  fromTerminal: string;
+  fromTerminal?: string;
   to: string;
-  toTerminal: string;
+  toTerminal?: string;
   durationMin: number;
   stops: number;
   via?: string;
-  cabin: Cabin;
+  cabin: OfferCabin;
   refundable: boolean;
   baggage: string;
+  /** Duffel's total converted to whole US$, rounded up (ADR-0004). */
   priceUsd: number;
+  /** What Duffel quoted, before conversion: "319.50" USD. */
+  price?: { amount: string; currency: string };
+  /** When Duffel stops selling this offer (ISO). */
+  expiresAt?: string;
+  /** Duffel Airways (ZZ), Duffel's own test airline. */
   testAirline?: boolean;
 };
+
+/** One day of the agent's Duffel search. `lowestUsd` is before gate checks; `skipped` is past the 7-day cap. */
+export type SearchDay = { date: string; status: "ok" | "failed" | "skipped"; lowestUsd?: number; reason?: string };
+
+/** The agent's Duffel search for a mandate (POST /api/live/offers). */
+export type OfferSearch =
+  | {
+      ok: true;
+      offers: Offer[];
+      days: SearchDay[];
+      /** Offers left out because FlyGate can't book them: no US$ rate for the currency, or not a whole one-way fare. */
+      dropped: number;
+      /** Unix ms: the earliest offer expiry; search again after it. */
+      expiresAt: number;
+    }
+  | { ok: false; code: string; reason: string; days?: SearchDay[] };
 
 export type RuleKey = "fare" | "refund" | "cabin" | "date" | "route" | "direct";
 
@@ -126,8 +150,7 @@ export type BookingStepKey =
   | "order"
   | "ticket"
   | "proof"
-  | "release"
-  | "refund";
+  | "release";
 
 export type BookingStep = {
   key: BookingStepKey;
@@ -145,10 +168,12 @@ export type BookingStep = {
   actor?: "merchant" | "chain" | "agent" | "gate";
 };
 
-export type BookingStatus = "running" | "succeeded" | "refunded" | "blocked";
+export type BookingStatus = "running" | "succeeded" | "blocked";
 
 export type Booking = {
   offerId: string;
+  /** The offer as the agent's search found it (its price may move by the quote). */
+  offer: Offer;
   priceUsd: number;
   quotedPriceUsd?: number;
   steps: BookingStep[];
@@ -156,13 +181,14 @@ export type Booking = {
   pnr?: string;
   quoteSigPreview?: string;
   proofSigPreview?: string;
-  scenario: Scenario;
   /** Names the signed quote for the verify step. */
   quoteId?: string;
   /** Live: the on-chain bookingId, fixed by the quote before book() is sent (D-28). */
   bookingId?: string;
   /** Live: the quoted price in QOR on diana ("3.89"), shown next to the US$ price (D-14). */
   priceQor?: string;
+  /** Live: the chain shows this booking Refunded, so its QOR and ticket are back in the mandate. */
+  refunded?: boolean;
 };
 
 export type FeedItem = {
@@ -192,8 +218,6 @@ export type AgentRun = {
   pickReason?: string;
   countdown?: number;
 };
-
-export type Scenario = "normal" | "price_change" | "order_fail";
 
 /** Public addresses the Live server signs with (D-27): FlyGate's agent and the merchant. Never key material. */
 export type LiveAddresses = {

@@ -1,0 +1,918 @@
+{
+ "data": {
+  "id": "orq_0000BCyO1QtdPqBghT54ds",
+  "live_mode": false,
+  "cabin_class": "economy",
+  "created_at": "2026-11-30T11:50:07.482205Z",
+  "offers": [
+   {
+    "created_at": "2026-11-30T11:50:07.497601Z",
+    "updated_at": "2026-11-30T11:50:07.497601Z",
+    "id": "off_0356XvVFA4CekP8webabqa",
+    "live_mode": false,
+    "expires_at": "2026-11-30T12:20:07.497608Z",
+    "base_amount": "84.54",
+    "intended_base_amount": "84.54",
+    "base_currency": "USD",
+    "tax_amount": "15.22",
+    "tax_currency": "USD",
+    "total_amount": "99.76",
+    "intended_total_amount": "99.76",
+    "total_currency": "USD",
+    "total_emissions_kg": "306",
+    "passenger_identity_documents_required": false,
+    "partial": false,
+    "conditions": {
+     "change_before_departure": {
+      "allowed": true,
+      "penalty_amount": "20.00",
+      "penalty_currency": "USD"
+     },
+     "refund_before_departure": {
+      "allowed": true,
+      "penalty_amount": "20.00",
+      "penalty_currency": "USD"
+     }
+    },
+    "owner": {
+     "iata_code": "ZZ",
+     "id": "arl_00009VME7D6ivUu8dn35WK",
+     "name": "Duffel Airways"
+    },
+    "slices": [
+     {
+      "id": "sli_0000BCyO1QzJ4kiyz3jbUG",
+      "duration": "PT3H22M",
+      "destination_type": "airport",
+      "origin_type": "airport",
+      "fare_brand_name": "Basic",
+      "ngs_shelf": 1,
+      "conditions": {
+       "change_before_departure": {
+        "allowed": true,
+        "penalty_amount": "20.00",
+        "penalty_currency": "USD"
+       },
+       "advance_seat_selection": null,
+       "priority_boarding": null,
+       "priority_check_in": null
+      },
+      "comparison_key": "BFzCoQ==",
+      "origin": {
+       "iata_code": "TPE",
+       "iata_country_code": "TW",
+       "id": "arp_tpe_tw",
+       "name": "Taiwan Taoyuan International Airport",
+       "latitude": 25.078675,
+       "longitude": 121.233609,
+       "icao_code": "RCTP",
+       "time_zone": "Asia/Taipei",
+       "city_name": "Taipei",
+       "iata_city_code": "TPE",
+       "type": "airport"
+      },
+      "destination": {
+       "iata_code": "OKO",
+       "iata_country_code": "JP",
+       "id": "arp_oko_jp",
+       "name": "Yokota Air Base",
+       "latitude": 35.748501,
+       "longitude": 139.348007,
+       "icao_code": "RJTY",
+       "time_zone": "Asia/Tokyo",
+       "city_name": "Fussa",
+       "iata_city_code": "TYO",
+       "type": "airport"
+      },
+      "segments": [
+       {
+        "id": "seg_0000BCyO1QzJ4kiyz3jbUF",
+        "arriving_at": "2026-12-20T19:04:00",
+        "departing_at": "2026-12-20T14:42:00",
+        "destination_terminal": "1",
+        "distance": "2097.7901692652817",
+        "duration": "PT3H22M",
+        "marketing_carrier_flight_number": "8059",
+        "operating_carrier_flight_number": "8059",
+        "origin_terminal": "2",
+        "passengers": [
+         {
+          "passenger_id": "pas_0000BCyO1QtdPqBghT54du",
+          "cabin_class": "economy",
+          "cabin_class_marketing_name": "Economy",
+          "baggages": [
+           {
+            "type": "checked",
+            "quantity": 1
+           },
+           {
+            "type": "carry_on",
+            "quantity": 1
+           }
+          ]
+         }
+        ],
+        "stops": [],
+        "aircraft": null,
+        "marketing_carrier": {
+         "iata_code": "ZZ",
+         "id": "arl_00009VME7D6ivUu8dn35WK",
+         "name": "Duffel Airways"
+        },
+        "operating_carrier": {
+         "iata_code": "ZZ",
+         "id": "arl_00009VME7D6ivUu8dn35WK",
+         "name": "Duffel Airways"
+        },
+        "origin": {
+         "iata_code": "TPE",
+         "iata_country_code": "TW",
+         "id": "arp_tpe_tw",
+         "name": "Taiwan Taoyuan International Airport",
+         "latitude": 25.078675,
+         "longitude": 121.233609,
+         "icao_code": "RCTP",
+         "time_zone": "Asia/Taipei",
+         "city_name": "Taipei",
+         "iata_city_code": "TPE",
+         "type": "airport"
+        },
+        "destination": {
+         "iata_code": "OKO",
+         "iata_country_code": "JP",
+         "id": "arp_oko_jp",
+         "name": "Yokota Air Base",
+         "latitude": 35.748501,
+         "longitude": 139.348007,
+         "icao_code": "RJTY",
+         "time_zone": "Asia/Tokyo",
+         "city_name": "Fussa",
+         "iata_city_code": "TYO",
+         "type": "airport"
+        }
+       }
+      ]
+     }
+    ],
+    "passengers": [
+     {
+      "id": "pas_0000BCyO1QtdPqBghT54du",
+      "type": "adult",
+      "fare_type": null,
+      "age": null,
+      "given_name": null,
+      "family_name": null,
+      "loyalty_programme_accounts": []
+     }
+    ],
+    "payment_requirements": {
+     "requires_instant_payment": false,
+     "payment_required_by": "2026-12-03T11:50:07Z",
+     "price_guarantee_expires_at": "2026-12-02T11:50:07Z"
+    }
+   },
+   {
+    "created_at": "2026-11-30T11:50:07.496524Z",
+    "updated_at": "2026-11-30T11:50:07.496524Z",
+    "id": "off_0356XvYB3jeoPHyyquIfvf",
+    "live_mode": false,
+    "expires_at": "2026-11-30T12:50:07.496524Z",
+    "base_amount": "226.00",
+    "intended_base_amount": "226.00",
+    "base_currency": "USD",
+    "tax_amount": "93.5",
+    "tax_currency": "USD",
+    "total_amount": "319.50",
+    "intended_total_amount": "319.50",
+    "total_currency": "USD",
+    "total_emissions_kg": "96",
+    "passenger_identity_documents_required": false,
+    "partial": false,
+    "conditions": {
+     "change_before_departure": {
+      "allowed": true,
+      "penalty_amount": "76",
+      "penalty_currency": "USD"
+     },
+     "refund_before_departure": {
+      "allowed": true,
+      "penalty_amount": "152",
+      "penalty_currency": "USD"
+     }
+    },
+    "owner": {
+     "iata_code": "BR",
+     "id": "arl_00009VME7DC2bj9quHXKoH",
+     "name": "EVA Air"
+    },
+    "slices": [
+     {
+      "id": "sli_3VYXWdNHvxtYgAUWL14DEK",
+      "duration": "PT3H",
+      "destination_type": "airport",
+      "origin_type": "airport",
+      "fare_brand_name": "Economy Basic",
+      "ngs_shelf": 1,
+      "conditions": {
+       "change_before_departure": {
+        "allowed": true,
+        "penalty_amount": "76",
+        "penalty_currency": "USD"
+       },
+       "advance_seat_selection": false,
+       "priority_boarding": null,
+       "priority_check_in": null
+      },
+      "comparison_key": "B5tA6Q==",
+      "origin": {
+       "iata_code": "TPE",
+       "iata_country_code": "TW",
+       "id": "arp_tpe_tw",
+       "name": "Taiwan Taoyuan International Airport",
+       "latitude": 25.078675,
+       "longitude": 121.233609,
+       "icao_code": "RCTP",
+       "time_zone": "Asia/Taipei",
+       "city_name": "Taipei",
+       "iata_city_code": "TPE",
+       "type": "airport"
+      },
+      "destination": {
+       "iata_code": "NRT",
+       "iata_country_code": "JP",
+       "id": "arp_nrt_jp",
+       "name": "Narita International Airport",
+       "latitude": 35.773554,
+       "longitude": 140.39285,
+       "icao_code": "RJAA",
+       "time_zone": "Asia/Tokyo",
+       "city_name": "Tokyo",
+       "iata_city_code": "TYO",
+       "type": "airport"
+      },
+      "segments": [
+       {
+        "id": "seg_3xOMk9OdPxgoYzfKgnkmqS",
+        "arriving_at": "2026-12-20T19:20:00",
+        "departing_at": "2026-12-20T15:20:00",
+        "destination_terminal": null,
+        "distance": null,
+        "duration": "PT3H",
+        "marketing_carrier_flight_number": "0196",
+        "operating_carrier_flight_number": "0196",
+        "origin_terminal": null,
+        "passengers": [
+         {
+          "passenger_id": "pas_0000BCyO1QtdPqBghT54du",
+          "cabin_class": "economy",
+          "cabin_class_marketing_name": "Economy",
+          "baggages": [
+           {
+            "type": "checked",
+            "quantity": 1
+           },
+           {
+            "type": "carry_on",
+            "quantity": 1
+           }
+          ]
+         }
+        ],
+        "stops": [],
+        "aircraft": {
+         "iata_code": "781",
+         "id": "arc_00009oBdrPis4D1mAnklla",
+         "name": "Boeing 787-10"
+        },
+        "marketing_carrier": {
+         "iata_code": "BR",
+         "id": "arl_00009VME7DC2bj9quHXKoH",
+         "name": "EVA Air"
+        },
+        "operating_carrier": {
+         "iata_code": "BR",
+         "id": "arl_00009VME7DC2bj9quHXKoH",
+         "name": "EVA Air"
+        },
+        "origin": {
+         "iata_code": "TPE",
+         "iata_country_code": "TW",
+         "id": "arp_tpe_tw",
+         "name": "Taiwan Taoyuan International Airport",
+         "latitude": 25.078675,
+         "longitude": 121.233609,
+         "icao_code": "RCTP",
+         "time_zone": "Asia/Taipei",
+         "city_name": "Taipei",
+         "iata_city_code": "TPE",
+         "type": "airport"
+        },
+        "destination": {
+         "iata_code": "NRT",
+         "iata_country_code": "JP",
+         "id": "arp_nrt_jp",
+         "name": "Narita International Airport",
+         "latitude": 35.773554,
+         "longitude": 140.39285,
+         "icao_code": "RJAA",
+         "time_zone": "Asia/Tokyo",
+         "city_name": "Tokyo",
+         "iata_city_code": "TYO",
+         "type": "airport"
+        }
+       }
+      ]
+     }
+    ],
+    "passengers": [
+     {
+      "id": "pas_0000BCyO1QtdPqBghT54du",
+      "type": "adult",
+      "fare_type": null,
+      "age": null,
+      "given_name": null,
+      "family_name": null,
+      "loyalty_programme_accounts": []
+     }
+    ],
+    "payment_requirements": {
+     "requires_instant_payment": false,
+     "payment_required_by": "2026-12-01T11:50:07.496524Z",
+     "price_guarantee_expires_at": null
+    }
+   },
+   {
+    "created_at": "2026-11-30T11:50:07.496524Z",
+    "updated_at": "2026-11-30T11:50:07.496524Z",
+    "id": "off_0356XvYB3jeoPHyyquIfvX",
+    "live_mode": false,
+    "expires_at": "2026-11-30T12:50:07.496524Z",
+    "base_amount": "184.00",
+    "intended_base_amount": "184.00",
+    "base_currency": "USD",
+    "tax_amount": "107.5",
+    "tax_currency": "USD",
+    "total_amount": "291.50",
+    "intended_total_amount": "291.50",
+    "total_currency": "USD",
+    "total_emissions_kg": "105",
+    "passenger_identity_documents_required": false,
+    "partial": false,
+    "conditions": {
+     "change_before_departure": {
+      "allowed": true,
+      "penalty_amount": "30",
+      "penalty_currency": "USD"
+     },
+     "refund_before_departure": null
+    },
+    "owner": {
+     "iata_code": "JL",
+     "id": "arl_00009VME7DCOaPRQvNhcNM",
+     "name": "JAL"
+    },
+    "slices": [
+     {
+      "id": "sli_2P86vX4G8F5w0YIjEhw253",
+      "duration": "PT15H35M",
+      "destination_type": "airport",
+      "origin_type": "airport",
+      "fare_brand_name": "Economy Standard",
+      "ngs_shelf": 2,
+      "conditions": {
+       "change_before_departure": {
+        "allowed": true,
+        "penalty_amount": "30",
+        "penalty_currency": "USD"
+       },
+       "advance_seat_selection": true,
+       "priority_boarding": null,
+       "priority_check_in": null
+      },
+      "comparison_key": "Bq/yJQ==",
+      "origin": {
+       "iata_code": "TPE",
+       "iata_country_code": "TW",
+       "id": "arp_tpe_tw",
+       "name": "Taiwan Taoyuan International Airport",
+       "latitude": 25.078675,
+       "longitude": 121.233609,
+       "icao_code": "RCTP",
+       "time_zone": "Asia/Taipei",
+       "city_name": "Taipei",
+       "iata_city_code": "TPE",
+       "type": "airport"
+      },
+      "destination": {
+       "iata_code": "HND",
+       "iata_country_code": "JP",
+       "id": "arp_hnd_jp",
+       "name": "Haneda Airport",
+       "latitude": 35.550846,
+       "longitude": 139.779919,
+       "icao_code": "RJTT",
+       "time_zone": "Asia/Tokyo",
+       "city_name": "Tokyo",
+       "iata_city_code": "TYO",
+       "type": "airport"
+      },
+      "segments": [
+       {
+        "id": "seg_4z4FYuwBZmsyWgsGJpSFLt",
+        "arriving_at": "2026-12-20T19:25:00",
+        "departing_at": "2026-12-20T15:50:00",
+        "destination_terminal": null,
+        "distance": null,
+        "duration": "PT2H35M",
+        "marketing_carrier_flight_number": "8670",
+        "operating_carrier_flight_number": "8670",
+        "origin_terminal": null,
+        "passengers": [
+         {
+          "passenger_id": "pas_0000BCyO1QtdPqBghT54du",
+          "cabin_class": "economy",
+          "cabin_class_marketing_name": "Economy",
+          "baggages": [
+           {
+            "type": "checked",
+            "quantity": 2
+           },
+           {
+            "type": "carry_on",
+            "quantity": 1
+           }
+          ]
+         }
+        ],
+        "stops": [],
+        "aircraft": {
+         "iata_code": "73H",
+         "id": "arc_00009VMF8AhBTmADP77oj7",
+         "name": "Boeing 737-800 (winglets)/BBJ2"
+        },
+        "marketing_carrier": {
+         "iata_code": "JL",
+         "id": "arl_00009VME7DCOaPRQvNhcNM",
+         "name": "JAL"
+        },
+        "operating_carrier": {
+         "iata_code": "JL",
+         "id": "arl_00009VME7DCOaPRQvNhcNM",
+         "name": "JAL"
+        },
+        "origin": {
+         "iata_code": "TPE",
+         "iata_country_code": "TW",
+         "id": "arp_tpe_tw",
+         "name": "Taiwan Taoyuan International Airport",
+         "latitude": 25.078675,
+         "longitude": 121.233609,
+         "icao_code": "RCTP",
+         "time_zone": "Asia/Taipei",
+         "city_name": "Taipei",
+         "iata_city_code": "TPE",
+         "type": "airport"
+        },
+        "destination": {
+         "iata_code": "NGO",
+         "iata_country_code": "JP",
+         "id": "arp_ngo_jp",
+         "name": "Chubu Centrair International Airport",
+         "latitude": 34.85861,
+         "longitude": 136.809017,
+         "icao_code": "RJGG",
+         "time_zone": "Asia/Tokyo",
+         "city_name": "Nagoya",
+         "iata_city_code": "NGO",
+         "type": "airport"
+        }
+       },
+       {
+        "id": "seg_406j2UusFPKsmcaX2S4hlW",
+        "arriving_at": "2026-12-21T08:25:00",
+        "departing_at": "2026-12-21T07:25:00",
+        "destination_terminal": null,
+        "distance": null,
+        "duration": "PT1H",
+        "marketing_carrier_flight_number": "0202",
+        "operating_carrier_flight_number": "0202",
+        "origin_terminal": null,
+        "passengers": [
+         {
+          "passenger_id": "pas_0000BCyO1QtdPqBghT54du",
+          "cabin_class": "economy",
+          "cabin_class_marketing_name": "Economy",
+          "baggages": [
+           {
+            "type": "checked",
+            "quantity": 2
+           },
+           {
+            "type": "carry_on",
+            "quantity": 1
+           }
+          ]
+         }
+        ],
+        "stops": [],
+        "aircraft": {
+         "iata_code": "73H",
+         "id": "arc_00009VMF8AhBTmADP77oj7",
+         "name": "Boeing 737-800 (winglets)/BBJ2"
+        },
+        "marketing_carrier": {
+         "iata_code": "JL",
+         "id": "arl_00009VME7DCOaPRQvNhcNM",
+         "name": "JAL"
+        },
+        "operating_carrier": {
+         "iata_code": "JL",
+         "id": "arl_00009VME7DCOaPRQvNhcNM",
+         "name": "JAL"
+        },
+        "origin": {
+         "iata_code": "NGO",
+         "iata_country_code": "JP",
+         "id": "arp_ngo_jp",
+         "name": "Chubu Centrair International Airport",
+         "latitude": 34.85861,
+         "longitude": 136.809017,
+         "icao_code": "RJGG",
+         "time_zone": "Asia/Tokyo",
+         "city_name": "Nagoya",
+         "iata_city_code": "NGO",
+         "type": "airport"
+        },
+        "destination": {
+         "iata_code": "HND",
+         "iata_country_code": "JP",
+         "id": "arp_hnd_jp",
+         "name": "Haneda Airport",
+         "latitude": 35.550846,
+         "longitude": 139.779919,
+         "icao_code": "RJTT",
+         "time_zone": "Asia/Tokyo",
+         "city_name": "Tokyo",
+         "iata_city_code": "TYO",
+         "type": "airport"
+        }
+       }
+      ]
+     }
+    ],
+    "passengers": [
+     {
+      "id": "pas_0000BCyO1QtdPqBghT54du",
+      "type": "adult",
+      "fare_type": null,
+      "age": null,
+      "given_name": null,
+      "family_name": null,
+      "loyalty_programme_accounts": []
+     }
+    ],
+    "payment_requirements": {
+     "requires_instant_payment": false,
+     "payment_required_by": "2026-12-01T11:50:07.496524Z",
+     "price_guarantee_expires_at": null
+    }
+   },
+   {
+    "created_at": "2026-11-30T11:50:07.496524Z",
+    "updated_at": "2026-11-30T11:50:07.496524Z",
+    "id": "off_0356XvYB3jeoPHyyquIfvW",
+    "live_mode": false,
+    "expires_at": "2026-11-30T12:50:07.496524Z",
+    "base_amount": "184.00",
+    "intended_base_amount": "184.00",
+    "base_currency": "USD",
+    "tax_amount": "101",
+    "tax_currency": "USD",
+    "total_amount": "285.00",
+    "intended_total_amount": "285.00",
+    "total_currency": "USD",
+    "total_emissions_kg": "96",
+    "passenger_identity_documents_required": false,
+    "partial": false,
+    "conditions": {
+     "change_before_departure": {
+      "allowed": true,
+      "penalty_amount": "30",
+      "penalty_currency": "USD"
+     },
+     "refund_before_departure": null
+    },
+    "owner": {
+     "iata_code": "JL",
+     "id": "arl_00009VME7DCOaPRQvNhcNM",
+     "name": "JAL"
+    },
+    "slices": [
+     {
+      "id": "sli_5dbkCwuqYzem71PLqDvJue",
+      "duration": "PT3H",
+      "destination_type": "airport",
+      "origin_type": "airport",
+      "fare_brand_name": "Economy Standard",
+      "ngs_shelf": 2,
+      "conditions": {
+       "change_before_departure": {
+        "allowed": true,
+        "penalty_amount": "30",
+        "penalty_currency": "USD"
+       },
+       "advance_seat_selection": true,
+       "priority_boarding": null,
+       "priority_check_in": null
+      },
+      "comparison_key": "Xsce",
+      "origin": {
+       "iata_code": "TPE",
+       "iata_country_code": "TW",
+       "id": "arp_tpe_tw",
+       "name": "Taiwan Taoyuan International Airport",
+       "latitude": 25.078675,
+       "longitude": 121.233609,
+       "icao_code": "RCTP",
+       "time_zone": "Asia/Taipei",
+       "city_name": "Taipei",
+       "iata_city_code": "TPE",
+       "type": "airport"
+      },
+      "destination": {
+       "iata_code": "NRT",
+       "iata_country_code": "JP",
+       "id": "arp_nrt_jp",
+       "name": "Narita International Airport",
+       "latitude": 35.773554,
+       "longitude": 140.39285,
+       "icao_code": "RJAA",
+       "time_zone": "Asia/Tokyo",
+       "city_name": "Tokyo",
+       "iata_city_code": "TYO",
+       "type": "airport"
+      },
+      "segments": [
+       {
+        "id": "seg_6FB0j8MuKkk5kX00zzIbpp",
+        "arriving_at": "2026-12-20T14:40:00",
+        "departing_at": "2026-12-20T10:40:00",
+        "destination_terminal": null,
+        "distance": null,
+        "duration": "PT3H",
+        "marketing_carrier_flight_number": "0802",
+        "operating_carrier_flight_number": "0802",
+        "origin_terminal": null,
+        "passengers": [
+         {
+          "passenger_id": "pas_0000BCyO1QtdPqBghT54du",
+          "cabin_class": "economy",
+          "cabin_class_marketing_name": "Economy",
+          "baggages": [
+           {
+            "type": "checked",
+            "quantity": 2
+           },
+           {
+            "type": "carry_on",
+            "quantity": 1
+           }
+          ]
+         }
+        ],
+        "stops": [],
+        "aircraft": {
+         "iata_code": "73H",
+         "id": "arc_00009VMF8AhBTmADP77oj7",
+         "name": "Boeing 737-800 (winglets)/BBJ2"
+        },
+        "marketing_carrier": {
+         "iata_code": "JL",
+         "id": "arl_00009VME7DCOaPRQvNhcNM",
+         "name": "JAL"
+        },
+        "operating_carrier": {
+         "iata_code": "JL",
+         "id": "arl_00009VME7DCOaPRQvNhcNM",
+         "name": "JAL"
+        },
+        "origin": {
+         "iata_code": "TPE",
+         "iata_country_code": "TW",
+         "id": "arp_tpe_tw",
+         "name": "Taiwan Taoyuan International Airport",
+         "latitude": 25.078675,
+         "longitude": 121.233609,
+         "icao_code": "RCTP",
+         "time_zone": "Asia/Taipei",
+         "city_name": "Taipei",
+         "iata_city_code": "TPE",
+         "type": "airport"
+        },
+        "destination": {
+         "iata_code": "NRT",
+         "iata_country_code": "JP",
+         "id": "arp_nrt_jp",
+         "name": "Narita International Airport",
+         "latitude": 35.773554,
+         "longitude": 140.39285,
+         "icao_code": "RJAA",
+         "time_zone": "Asia/Tokyo",
+         "city_name": "Tokyo",
+         "iata_city_code": "TYO",
+         "type": "airport"
+        }
+       }
+      ]
+     }
+    ],
+    "passengers": [
+     {
+      "id": "pas_0000BCyO1QtdPqBghT54du",
+      "type": "adult",
+      "fare_type": null,
+      "age": null,
+      "given_name": null,
+      "family_name": null,
+      "loyalty_programme_accounts": []
+     }
+    ],
+    "payment_requirements": {
+     "requires_instant_payment": false,
+     "payment_required_by": "2026-12-01T11:50:07.496524Z",
+     "price_guarantee_expires_at": null
+    }
+   },
+   {
+    "created_at": "2026-11-30T11:50:07.496524Z",
+    "updated_at": "2026-11-30T11:50:07.496524Z",
+    "id": "off_0356XvYB3jeoPHyyquIfvU",
+    "live_mode": false,
+    "expires_at": "2026-11-30T12:50:07.496524Z",
+    "base_amount": "160.00",
+    "intended_base_amount": "160.00",
+    "base_currency": "USD",
+    "tax_amount": "118.8",
+    "tax_currency": "USD",
+    "total_amount": "278.80",
+    "intended_total_amount": "278.80",
+    "total_currency": "USD",
+    "total_emissions_kg": "150",
+    "passenger_identity_documents_required": false,
+    "partial": false,
+    "conditions": {
+     "change_before_departure": {
+      "allowed": true,
+      "penalty_amount": "61",
+      "penalty_currency": "USD"
+     },
+     "refund_before_departure": {
+      "allowed": false,
+      "penalty_amount": null,
+      "penalty_currency": null
+     }
+    },
+    "owner": {
+     "iata_code": "NH",
+     "id": "arl_00009VME7DAch01WpssCc0",
+     "name": "ANA"
+    },
+    "slices": [
+     {
+      "id": "sli_6R4ysNJHRrGe4WLXvGNpl7",
+      "duration": "PT2H55M",
+      "destination_type": "airport",
+      "origin_type": "airport",
+      "fare_brand_name": "Economy Value",
+      "ngs_shelf": 3,
+      "conditions": {
+       "change_before_departure": {
+        "allowed": true,
+        "penalty_amount": "61",
+        "penalty_currency": "USD"
+       },
+       "advance_seat_selection": false,
+       "priority_boarding": null,
+       "priority_check_in": null
+      },
+      "comparison_key": "AT7EDQ==",
+      "origin": {
+       "iata_code": "TSA",
+       "iata_country_code": "TW",
+       "id": "arp_tsa_tw",
+       "name": "Taipei Songshan Airport",
+       "latitude": 25.068789,
+       "longitude": 121.552234,
+       "icao_code": "RCSS",
+       "time_zone": "Asia/Taipei",
+       "city_name": "Taipei",
+       "iata_city_code": "TPE",
+       "type": "airport"
+      },
+      "destination": {
+       "iata_code": "HND",
+       "iata_country_code": "JP",
+       "id": "arp_hnd_jp",
+       "name": "Haneda Airport",
+       "latitude": 35.550846,
+       "longitude": 139.779919,
+       "icao_code": "RJTT",
+       "time_zone": "Asia/Tokyo",
+       "city_name": "Tokyo",
+       "iata_city_code": "TYO",
+       "type": "airport"
+      },
+      "segments": [
+       {
+        "id": "seg_6iw95QvBSjfhPEVeEShW8v",
+        "arriving_at": "2026-12-20T17:25:00",
+        "departing_at": "2026-12-20T13:30:00",
+        "destination_terminal": null,
+        "distance": null,
+        "duration": "PT2H55M",
+        "marketing_carrier_flight_number": "0852",
+        "operating_carrier_flight_number": "0852",
+        "origin_terminal": null,
+        "passengers": [
+         {
+          "passenger_id": "pas_0000BCyO1QtdPqBghT54du",
+          "cabin_class": "economy",
+          "cabin_class_marketing_name": "Economy",
+          "baggages": [
+           {
+            "type": "checked",
+            "quantity": 1
+           },
+           {
+            "type": "carry_on",
+            "quantity": 1
+           }
+          ]
+         }
+        ],
+        "stops": [],
+        "aircraft": {
+         "iata_code": "788",
+         "id": "arc_00009Y7sVj19iGeh2cDz2O",
+         "name": "Boeing 787-8"
+        },
+        "marketing_carrier": {
+         "iata_code": "NH",
+         "id": "arl_00009VME7DAch01WpssCc0",
+         "name": "ANA"
+        },
+        "operating_carrier": {
+         "iata_code": "NH",
+         "id": "arl_00009VME7DAch01WpssCc0",
+         "name": "ANA"
+        },
+        "origin": {
+         "iata_code": "TSA",
+         "iata_country_code": "TW",
+         "id": "arp_tsa_tw",
+         "name": "Taipei Songshan Airport",
+         "latitude": 25.068789,
+         "longitude": 121.552234,
+         "icao_code": "RCSS",
+         "time_zone": "Asia/Taipei",
+         "city_name": "Taipei",
+         "iata_city_code": "TPE",
+         "type": "airport"
+        },
+        "destination": {
+         "iata_code": "HND",
+         "iata_country_code": "JP",
+         "id": "arp_hnd_jp",
+         "name": "Haneda Airport",
+         "latitude": 35.550846,
+         "longitude": 139.779919,
+         "icao_code": "RJTT",
+         "time_zone": "Asia/Tokyo",
+         "city_name": "Tokyo",
+         "iata_city_code": "TYO",
+         "type": "airport"
+        }
+       }
+      ]
+     }
+    ],
+    "passengers": [
+     {
+      "id": "pas_0000BCyO1QtdPqBghT54du",
+      "type": "adult",
+      "fare_type": null,
+      "age": null,
+      "given_name": null,
+      "family_name": null,
+      "loyalty_programme_accounts": []
+     }
+    ],
+    "payment_requirements": {
+     "requires_instant_payment": false,
+     "payment_required_by": "2026-12-01T11:50:07.496524Z",
+     "price_guarantee_expires_at": null
+    }
+   }
+  ]
+ }
+}

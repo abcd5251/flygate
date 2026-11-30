@@ -6,23 +6,23 @@
 // takes the messages /api/live/mandate built (protobuf bytes), signs them hybrid and broadcasts.
 // FlyGate's server never sees this key. Then it drives /api/live/checkout as the page would:
 //   1. mandate: prepare -> wallet tx (deposit + openMandate) -> confirm
-//   2. Ticketed: quote, verify, lock (book from the budget), proof (merchant paid)
-//   3. Booking fails: quote, verify, lock, cancel (refund back to the budget)
+//   2. search: the agent's Duffel test-mode search; the gate picks the offer (#33)
+//   3. Ticketed: quote, verify, lock (book from the budget), proof (merchant paid)
 //   4. a quote from another session is refused
 //   5. close: closeMandate -> the unspent budget returns to the wallet
 // Prints every tx with its explorer link, and the gas each wallet tx used.
 import { join, resolve } from "node:path";
 import { qorechainRegistry, waitForTx } from "@qorechain/sdk";
 import { keccak256, type Hex } from "viem";
-import type { CancelResult, CheckoutQuote, ClosePlan, MandatePlan, OwnerState, QuoteCheck, TicketProofResult, WalletRequest } from "../../src/lib/chain";
+import type { CheckoutQuote, ClosePlan, MandatePlan, OwnerState, QuoteCheck, TicketProofResult, WalletRequest } from "../../src/lib/chain";
+import { rankOffers } from "../../src/lib/gate";
 import { defaultMandate } from "../../src/lib/mandate";
-import type { ChainTx, Mandate } from "../../src/lib/types";
+import type { ChainTx, Mandate, OfferSearch } from "../../src/lib/types";
 import { balanceOf, connect, deriveRole, makeClient } from "../bootstrap/chain";
 import { assertNoSecrets, readProbeEnvFrom } from "./probe-lib";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const BASE = process.argv[2] ?? "http://localhost:3000";
-const OFFER = "off_fa802";
 const PNR = "K7Q2XM";
 
 let SECRETS: string[] = [];
@@ -84,34 +84,31 @@ async function main(): Promise<void> {
   const session = { owner: owner.address, sessionKey };
   const step = <T>(body: Record<string, unknown>) => post<T>("/api/live/checkout", { ...body, sessionKey });
 
-  async function book(scenario: "normal" | "order_fail") {
-    const q = await step<CheckoutQuote>({ step: "quote", offerId: OFFER, scenario, mandate, ...session });
-    if (!q.ok || !q.bookingId) fail(`${scenario} quote`, q);
-    const v = await step<QuoteCheck>({ step: "verify", bookingId: q.bookingId });
-    if (!v.ok) fail(`${scenario} verify`, v);
-    const lock = await step<ChainTx>({ step: "lock", bookingId: q.bookingId });
-    if (!lock.ok) fail(`${scenario} lock`, lock);
-    say(`  quote ${q.priceQor} QOR · ${v.readResult}\n  lock: ${lock.explorerUrl}`);
-    return q.bookingId;
-  }
+  // 2. search
+  say("\n2. search");
+  const found = await post<OfferSearch>("/api/live/offers", { mandate, ...session });
+  if (!found.ok) fail("search", found);
+  const pick = rankOffers(found.offers, mandate).pick;
+  if (!pick) fail("no offer passed the gate", found.days);
+  const offerId = pick.id;
+  say(`  ${found.offers.length} offers · picked ${pick.flightNo} ${pick.date} US$${pick.priceUsd}`);
 
-  // 2. Ticketed
-  say("\n2. Ticketed");
-  const ticketed = await book("normal");
-  const proof = await step<TicketProofResult>({ step: "proof", bookingId: ticketed, pnr: PNR });
+  // 3. Ticketed
+  say("\n3. Ticketed");
+  const q = await step<CheckoutQuote>({ step: "quote", offerId, mandate, ...session });
+  if (!q.ok || !q.bookingId) fail("quote", q);
+  const v = await step<QuoteCheck>({ step: "verify", bookingId: q.bookingId });
+  if (!v.ok) fail("verify", v);
+  const lock = await step<ChainTx>({ step: "lock", bookingId: q.bookingId });
+  if (!lock.ok) fail("lock", lock);
+  say(`  quote ${q.priceQor} QOR · ${v.readResult}\n  lock: ${lock.explorerUrl}`);
+  const proof = await step<TicketProofResult>({ step: "proof", bookingId: q.bookingId, pnr: PNR });
   if (!proof.proof.ok) fail("proof", proof.proof);
   say(`  proof + payout: ${proof.proof.explorerUrl}`);
 
-  // 3. Booking fails
-  say("\n3. Booking fails");
-  const failing = await book("order_fail");
-  const cancel = await step<CancelResult>({ step: "cancel", bookingId: failing });
-  if (!cancel.tx.ok) fail("cancel", cancel.tx);
-  say(`  cancel: ${cancel.tx.explorerUrl} · ${cancel.readResult}`);
-
   // 4. another session cannot drive the agent
   say("\n4. another session");
-  const other = await post<CheckoutQuote>("/api/live/checkout", { step: "quote", offerId: OFFER, scenario: "normal", mandate, owner: owner.address, sessionKey: randomKey() });
+  const other = await post<CheckoutQuote>("/api/live/checkout", { step: "quote", offerId, mandate, owner: owner.address, sessionKey: randomKey() });
   if (other.ok || other.code !== "not your session") fail("other session was not refused", other);
   say(`  refused: ${other.code}`);
 

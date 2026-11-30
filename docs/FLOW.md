@@ -14,7 +14,7 @@
 | **看起來像真的訂票網站** | 版面沿用大家熟悉的 OTA 樣式：藍色主視覺、白色搜尋卡、左側功能列、日期價格列、航班列表、藍色價格。評審不用學就看得懂。 |
 | **讓看不見的閘門看得見** | 簽署後頂部一直顯示「授權狀態列」（已花／上限／到期／agent 私鑰狀態）。每張航班卡片底部都有閘門結果。下單時用逐步的「通關進度」呈現。 |
 | **AI 理解，程式決定** | 畫面上分成兩種角色：藍色是 **Agent**，負責理解需求、排序航班；綠色是 **閘門**，用固定的程式和鏈上規則決定能不能買。右側動態紀錄寫明是誰做了什麼。 |
-| **每個「出事」都有畫面** | 票價變動會被閘門擋下；下單失敗會自動退款；私鑰外洩有攻擊演習。這三段是贏過其他作品的關鍵。 |
+| **每個「出事」都有畫面** | 票價變動會被閘門擋下；下單失敗會自動退款；私鑰外洩有攻擊演習。這三段是贏過其他作品的關鍵。⚠️ **已移除**：三段都已不在 app 裡。攻擊演習在 c2dfc35（launch build）移除；Fare jumps（票價變動）與 Booking fails（下單失敗）兩個情境已在 #33 移除。 |
 | **誠實標示真假** | 簽章與加密在瀏覽器裡實際計算，標成紫色「Real crypto」；FlightEscrow 合約真的部署在 diana，結帳頁標成「Real · diana」並連到瀏覽器；頁面上的交易雜湊仍是模擬的，標成灰色「Simulated tx」。 |
 
 ## 六個畫面
@@ -62,6 +62,8 @@ sequenceDiagram
 - **票價變動**：商家報價變成 US$428，規則比對失敗，agent 停在付款之前。畫面提供「Book FA 802 · US$389 instead」和「Back to search」。
 - **下單失敗**：錢已鎖進合約，但 Duffel 下單失敗，合約自動退款，畫面提供「Search again」。
 
+> ⚠️ **已移除**：上面兩個分支都已不在 app 裡（Fare jumps（票價變動）與 Booking fails（下單失敗）兩個情境已在 #33 移除）。FlightEscrow 的 `FareOverCap`、`cancel()`、`refund()` 仍在合約中；開票逾時的 booking 用 `pnpm live:sweep` 呼叫 `refund()` 退回。真實下單失敗的退款流程由 #34 重做。
+
 ## 狀態機
 
 ```
@@ -81,9 +83,13 @@ Agent：讀取授權 → 查價 → 閘門檢查 → 排序 → 倒數 ──▶
                      開票 → 開票證明 → 放款 ──▶ 出票成功
 ```
 
+> ⚠️ **已移除**：「已擋下（錢沒動）」與「退款（錢回來）」兩條分支在 app 裡已沒有對應畫面（Fare jumps（票價變動）與 Booking fails（下單失敗）兩個情境已在 #33 移除）。
+
 狀態集中在 `src/lib/store.tsx`，並存進 sessionStorage，重新整理頁面也不會中斷 Demo。
 
 ## Demo 控制台（給上台的人）
+
+> ⚠️ **已移除**：Demo 控制台（情境、速度、跳頁、重設）在 c2dfc35（launch build）整個移除，以下內容僅供參考。
 
 右下角藍色圓鈕，或按鍵盤 **D**。
 
@@ -94,6 +100,8 @@ Agent：讀取授權 → 查價 → 閘門檢查 → 排序 → 倒數 ──▶
 
 ## 3 分鐘 Demo 怎麼點
 
+> ⚠️ **這份腳本已過時**：Demo 控制台與攻擊演習（`/drill`）在 c2dfc35 移除，Fare jumps（票價變動）與 Booking fails（下單失敗）兩個情境已在 #33 移除。下表 1:15–2:40 三段目前都無法照做，腳本需要重寫。
+
 開場前：控制台先選好「Fare jumps」。這樣一次流程就能同時示範「被擋下」和「改訂成功」。
 
 | 時間 | 動作 | 畫面 |
@@ -101,12 +109,12 @@ Agent：讀取授權 → 查價 → 閘門檢查 → 排序 → 倒數 ──▶
 | 0:00–0:20 | 首頁不點任何東西，講痛點 | `/` |
 | 0:20–0:45 | Parse → Create mandate → Sign with QoreX → Sign | `/` → `/mandate` |
 | 0:45–1:15 | Let the agent book，讓它自己查價、過閘門、排序、倒數下單 | `/search` |
-| 1:15–1:50 | 商家報價漲到 US$428，閘門擋下，錢沒動 → Book FA 802 · US$389 instead → 8 道關卡全過 → 自動跳到電子機票 | `/checkout` → `/ticket` |
-| 1:50–2:05 | 播一段事先錄好的「下單失敗、自動退款」10 秒片段（控制台選「Booking fails」錄製） | 錄影 |
-| 2:05–2:40 | Start breach drill → Start attack → Revoke agent (ML-DSA-87) → Attack again with old key | `/drill` |
+| 1:15–1:50 | ~~商家報價漲到 US$428，閘門擋下，錢沒動 → Book FA 802 · US$389 instead →~~ 8 道關卡全過 → 自動跳到電子機票（⚠️ 漲價情境已移除） | `/checkout` → `/ticket` |
+| 1:50–2:05 | ~~播一段事先錄好的「下單失敗、自動退款」10 秒片段（控制台選「Booking fails」錄製）~~（⚠️ 下單失敗情境已移除） | 錄影 |
+| 2:05–2:40 | ~~Start breach drill → Start attack → Revoke agent (ML-DSA-87) → Attack again with old key~~（⚠️ 攻擊演習已在 c2dfc35 移除） | ~~`/drill`~~ |
 | 2:40–3:00 | 回到電子機票頁的 Proofs 區塊收尾 | `/ticket#proofs` |
 
-錄影時把控制台的動畫速度設成 1×；現場時間不夠就切到 2×。
+~~錄影時把控制台的動畫速度設成 1×；現場時間不夠就切到 2×。~~（控制台已移除）
 
 ## 哪些是真的，哪些是模擬
 
@@ -117,7 +125,8 @@ Agent：讀取授權 → 查價 → 閘門檢查 → 排序 → 倒數 ──▶
 | ML-KEM-1024 護照加密 | **真的**，KEM ＋ AES-256-GCM | 商家 KEM 公鑰用 `MsgRegisterKEMKey` 註冊上鏈 |
 | 閘門規則檢查 | **真的**，`src/lib/gate.ts` | 保留，並在合約裡重複檢查 |
 | 一句話解析 | 規則式解析（`parseIntent`） | 換成 Claude，解析結果仍要經過同一個閘門 |
-| 航班報價、訂單 | 模擬資料（Duffel Airways ＋ 虛構航空公司） | Next.js route handler 呼叫 Duffel 測試模式 API |
+| 航班報價 | **真的（Duffel 測試模式）**：`POST /api/live/offers` 依已簽的 mandate 每天查一次（最多 7 天），回傳真實航空公司的沙盒報價與 Duffel Airways；結帳時伺服器再向 Duffel 取一次報價後才簽（ADR-0004） | — |
+| 訂單、訂位代號 | 模擬：下單步驟與訂位代號仍是隨機值 | #34：在 Duffel 測試模式下單，換成真實 booking reference |
 | 鎖款（`book()`，`pqcVerify` 驗商家報價） | **真的（diana）**：[book](https://explore.qore.network/tx/0x68557823256ccc7a0b01f8b7814de520ae66998574fec8df5a7d879c823e0a2c)，351,734 gas | 網頁顯示 `FlightEscrow` [`0xAEF0d6a8…CE10`](https://explore.qore.network/address/0xAEF0d6a8B85A9a95091818c3142B8b065C7fCE10)（Real · diana），交易雜湊仍是模擬的 |
 | 放款（`confirmTicket()` 驗開票證明，發出 `Released`） | **真的（diana）**：[confirmTicket](https://explore.qore.network/tx/0xe8050f43da7c493cd40d1dfcf468e5f0d20ee1960912c1ec6d9924790ba5e971)，238,661 gas，商家收到 1 QOR | 同上 |
 | 退款（`cancel()` 商家失敗證明；`refund()` 逾時） | **真的（diana）**：[book](https://explore.qore.network/tx/0x1c3d97028798fdd7d1c59a2b4e618f175d2fe351b0fab2b8e7dc52835f491565) → [cancel](https://explore.qore.network/tx/0x830326a3215b838fcf00ffbdfbfe6a39a8f87d6613c10cfbfcfc208f9eb40717)（243,690 gas）；[book](https://explore.qore.network/tx/0xf73140e3e3c6fb08c14d63710d1702bea8f7b48815ce355b9e96783906db9540) → 等 120 秒 → [refund](https://explore.qore.network/tx/0x1e17565c5ee8d038c1d76589fbbdc2777aed214bccca00d03f0b85571bca5d95)（50,112 gas）；退款都回到 owner | 同上 |
@@ -134,7 +143,7 @@ QoreChain 規定 agent 必須真的在鏈上動作，所以要按這個順序把
    **已取代**：第一版 [`0x7e9eCaBf…D97C`](https://explore.qore.network/address/0x7e9eCaBf07fAde561d4022A53ca7865c7531D97C)（[部署](https://explore.qore.network/tx/0x1c246db3ab6b4c90c7fd0b12e3dc0707a241d4d00d9b1cf3b9dbfc7902bd3a9f)，區塊 10662861）讓第一個呼叫 `setMandate` 的人永遠成為 agent 的 owner，可以被搶先，所以換掉。它的三種結果：[book](https://explore.qore.network/tx/0xe1e2d8823921c4c6887846000c565f35eaa1e22ccf0a6b251c4c503f4ec6a542) → [confirmTicket](https://explore.qore.network/tx/0xe2b5472ae2a4868beee1579f6dc1c4a35c4c9d9ea161e781beb67728b9763549)；[book](https://explore.qore.network/tx/0x13e9ae56fd461ff852e2da1e07d78134aa755c2e136744fabd6b54a3364a8e53) → [cancel](https://explore.qore.network/tx/0x427a462c072396b584baa7ccb6423c87d864f3e69d0bac8aa5fc9e1bf3fa71b1)；[book](https://explore.qore.network/tx/0x885a27e40fd0426167a3258f670eeb54527fe422e348d90add8e14cfe148bda8) → [refund](https://explore.qore.network/tx/0x1c0088f2f3bd4750d827da6774ef22957e9c6e585d4ee7454528d8420aa81dd6)。紀錄在 `deployments/diana.json` 的 `superseded`。
 
    合約測試：先 `pnpm install`，再直接 `forge test`。預設就開 ffi，`contracts/test/ffi` 會呼叫 `node_modules/.bin/tsx scripts/escrow-ffi.ts`，用真的 ML-DSA-87 交叉驗證 `src/lib/escrow.ts` 和合約簽的是同一組位元組；沒先裝套件，這幾個測試會失敗。
-3. **Duffel**：新增 `src/app/api/offers/route.ts` 與 `src/app/api/orders/route.ts`，金鑰只放在伺服器環境變數 `DUFFEL_TEST_TOKEN`。
+3. **Duffel**：~~新增 `src/app/api/offers/route.ts` 與 `src/app/api/orders/route.ts`~~ 搜尋**完成**（#33，`/api/live/offers`，ADR-0004）；下單見 #34。金鑰只放在伺服器環境變數 `DUFFEL_TEST_TOKEN`，用 `pnpm duffel:search` 檢查。
 4. **攻擊演習**：把 `runOne()` 改成真的用 agent 私鑰送交易，錯誤碼直接顯示鏈上回傳的結果。
 5. **Claude**：把 `parseIntent()` 換成 Claude，排序理由也由 Claude 產生；閘門與合約不變。
 
@@ -189,7 +198,7 @@ src/
     page.tsx            首頁搜尋（一句話解析、閘門條件）
     mandate/page.tsx    簽署授權（ML-DSA-87、ML-KEM-1024）
     search/page.tsx     Agent 比價（閘門檢查、排序、倒數下單）
-    checkout/page.tsx   閘門通關（8 道關卡、擋下、退款）
+    checkout/page.tsx   閘門通關（8 道關卡；擋下、退款已移除）
     ticket/page.tsx     電子機票與鏈上證明
     drill/page.tsx      私鑰外洩演習
   components/           Header、GateBar、FlowSteps、FlightCard、AgentFeed、WalletModal、PresenterPanel…

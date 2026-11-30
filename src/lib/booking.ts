@@ -1,4 +1,4 @@
-import type { Booking, BookingStepKey, Offer, Scenario } from "./types";
+import type { Booking, BookingStepKey, Offer } from "./types";
 
 /** The one place step titles and their contract calls are named; checkout and ticket read from here. */
 export const STEP_META: Record<BookingStepKey, { title: string; actor: "merchant" | "chain" | "agent" | "gate"; msg?: string }> = {
@@ -10,16 +10,26 @@ export const STEP_META: Record<BookingStepKey, { title: string; actor: "merchant
   ticket: { title: "Airline issues the ticket", actor: "merchant" },
   proof: { title: "Contract verifies the ticket proof", actor: "chain", msg: "FlightEscrow.confirmTicket()" },
   release: { title: "Escrow pays the merchant", actor: "chain", msg: "Released · FlightEscrow.confirmTicket()" },
-  refund: { title: "Escrow refunds you", actor: "chain", msg: "Refunded · FlightEscrow.cancel()" },
 };
 
 const HAPPY_PATH: BookingStepKey[] = ["quote", "verify", "rules", "lock", "order", "ticket", "proof", "release"];
 
-export function newBooking(offer: Offer, scenario: Scenario): Booking {
+/**
+ * True while book() has locked this booking's price in FlightEscrow and neither its ticket proof
+ * nor a refund is known: the QOR and a ticket of the mandate are held there. Starting another
+ * trip or booking would lose track of it, so the app sends the owner back to /checkout instead.
+ */
+export function heldInEscrow(b: Booking | undefined): b is Booking {
+  if (!b || b.status === "succeeded" || b.refunded) return false;
+  const done = (key: BookingStepKey) => b.steps.some((s) => s.key === key && s.status === "done");
+  return done("lock") && !done("proof");
+}
+
+export function newBooking(offer: Offer): Booking {
   return {
     offerId: offer.id,
+    offer,
     priceUsd: offer.priceUsd,
-    scenario,
     status: "running",
     steps: HAPPY_PATH.map((key) => ({ key, status: "pending" })),
   };

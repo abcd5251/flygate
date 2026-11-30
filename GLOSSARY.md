@@ -16,6 +16,16 @@ _Avoid_: fake mode, mock mode
 A read-only chain query (such as an `eth_call`) shown as evidence without sending a transaction.
 _Avoid_: dry run
 
+## Flights
+
+**Offer** (ADR-0004):
+One bookable fare from Duffel test mode, found by the agent's search for a mandate. It expires (Duffel's `expires_at`), and FlyGate prices it in whole US$, rounded up, from Duffel's currency; the merchant's quote re-prices it from Duffel at checkout.
+_Avoid_: flight (a flight is the plane; one flight has many offers), fare, deal
+
+**Duffel Airways** (ADR-0004):
+Duffel's own test airline (IATA `ZZ`), shown beside real airlines' sandbox fares in test mode.
+_Avoid_: fake airline, demo airline
+
 ## On-chain authority
 
 **Mandate** (proposed, live-checkout/D-15):

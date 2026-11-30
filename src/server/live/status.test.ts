@@ -5,10 +5,10 @@ import { readLiveConfig, type Env } from "./config";
 import { FakeChain } from "./fake-chain";
 import { handleLiveStatus } from "./http";
 import { createLiveService, STATUS_TTL_MS } from "./service";
-import { env, ESCROW, healthyChain, MNEMONICS, roles } from "./test-fixtures";
+import { env, ESCROW, fakeDuffel, healthyChain, MNEMONICS, roles } from "./test-fixtures";
 
 function service(chain: FakeChain, e: Env = env(), now = () => 1_000_000) {
-  return createLiveService({ chain, config: readLiveConfig(e), clock: { now } });
+  return createLiveService({ chain, duffel: fakeDuffel(), config: readLiveConfig(e), clock: { now } });
 }
 
 async function statusOf(chain: FakeChain, e?: Env) {
@@ -186,6 +186,9 @@ test("no response ever contains key material", async () => {
         throw new Error("not used");
       },
       checkout: async () => {
+        throw new Error("not used");
+      },
+      searchOffers: async () => {
         throw new Error("not used");
       },
     }))).text();

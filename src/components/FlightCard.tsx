@@ -53,6 +53,7 @@ export function FlightCard({ offer, verdict, checked, picked, pickReason, onSele
           </Pill>
           <Pill tone={offer.refundable ? "pass" : "warn"}>{offer.refundable ? "Refundable" : "Non-refundable"}</Pill>
           <Pill>{formatShortDate(offer.date)}</Pill>
+          {offer.testAirline && <Pill tone="warn">Duffel test airline</Pill>}
         </div>
         <div className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 pb-4 md:grid-cols-[180px_1fr_auto]">
           <div className="flex items-center gap-3">
@@ -78,7 +79,7 @@ export function FlightCard({ offer, verdict, checked, picked, pickReason, onSele
                 {offer.stops > 0 && <span className="h-px flex-1 bg-line" />}
                 <span className="size-1.5 rounded-full bg-line" />
               </div>
-              <p>{offer.stops === 0 ? "Nonstop" : `1 stop · ${offer.via}`}</p>
+              <p>{offer.stops === 0 ? "Nonstop" : `${offer.stops} stop${offer.stops > 1 ? "s" : ""} · via ${offer.via}`}</p>
             </div>
             <div className="text-center">
               <p className="tabular text-2xl font-bold text-ink">{offer.arrive}</p>
@@ -90,7 +91,9 @@ export function FlightCard({ offer, verdict, checked, picked, pickReason, onSele
           <div className="col-span-2 flex items-center justify-between gap-4 md:col-span-1 md:justify-end">
             <div className="text-right">
               <p className="tabular text-2xl font-bold text-brand">{usd(offer.priceUsd)}</p>
-              <p className="text-xs text-muted">One-way · incl. tax</p>
+              <p className="text-xs text-muted">
+                {offer.price && offer.price.currency !== "USD" ? `${offer.price.amount} ${offer.price.currency} · ` : ""}One-way · incl. tax
+              </p>
             </div>
             {onSelect && (
               <button

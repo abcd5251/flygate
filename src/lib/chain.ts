@@ -1,4 +1,4 @@
-import type { ChainTx, LiveAddresses, Mandate, Scenario, TxSource } from "./types";
+import type { ChainTx, LiveAddresses, Mandate, OfferSearch, TxSource } from "./types";
 
 /**
  * Browser-safe QoreChain (diana testnet) layer: constants, `shortAddr`
@@ -50,7 +50,7 @@ export type LiveSession = { owner: string; sessionKey: string };
 
 /** `bookingId` is the on-chain id fixed by the Live quote. */
 export type BookingChainInput = { offerId: string; amountUsd: number; bookingId?: string; session?: LiveSession };
-export type QuoteInput = { offerId: string; scenario: Scenario; mandate: Mandate; mandateHash?: string; session?: LiveSession };
+export type QuoteInput = { offerId: string; mandate: Mandate; mandateHash?: string; session?: LiveSession };
 
 /** One message for the owner's wallet: type URL and protobuf bytes in base64 (QoreX signAndBroadcast). */
 export type WalletMessage = { typeUrl: string; value: string };
@@ -143,28 +143,6 @@ export type BookingStateResult =
   | { ok: false; source: TxSource; code: string; reason: string };
 
 /**
- * The Booking fails refund. Live: `tx` is the merchant-signed cancel() the agent EOA submitted;
- * the price goes back to the owner's budget in FlightEscrow, which the server then reads once:
- * `readResult` / `balanceQor` ("Live read"), or `readError` when that read failed.
- */
-export type CancelResult = { tx: ChainTx; refundTo?: string; balanceQor?: string; readResult?: string; readError?: string };
-/** `bookingId` is the Live quote the fare-cap check reads against. */
-export type FareCapInput = { offerId: string; priceUsd: number; maxFareUsd: number; bookingId?: string; session?: LiveSession };
-
-/** Result of the backup on-chain fare-cap check, run after the off-chain gate rejected a quote. */
-export type FareCapCheck = {
-  source: TxSource;
-  /** Unused by Live, which reads with eth_call and sends nothing. */
-  tx?: ChainTx;
-  /** Live: the decoded `FareOverCap(maxFareWei, priceWei)` and the owner's budget before/after. */
-  readResult?: string;
-  /** Live: whether the contract refused with FareOverCap and the budget did not move. */
-  ok?: boolean;
-  code?: string;
-  detail?: string;
-};
-
-/**
  * Whether this chain can run the demo. Live: what /api/live/status reports (public data only);
  * `escrow` is the FlightEscrow from the server config (`FLIGHT_ESCROW_ADDRESS`).
  */
@@ -186,9 +164,6 @@ export interface ChainPort {
   lockFunds(input: BookingChainInput): Promise<ChainTx>;
   /** The merchant signs the TicketProof and confirmTicket() pays out (`release`, same tx). */
   confirmTicket(input: TicketInput): Promise<TicketProofResult>;
-  /** The merchant cancels a locked booking and the escrow refunds the owner (Booking fails). */
-  cancelBooking(input: BookingChainInput): Promise<CancelResult>;
-  checkFareCap(input: FareCapInput): Promise<FareCapCheck>;
   /** Where a booking stands on-chain (read from diana). */
   bookingState(input: { bookingId: string }): Promise<BookingStateResult>;
   status(): Promise<ChainStatus>;
@@ -232,12 +207,12 @@ async function postLive<T>(path: string, body: unknown, failed: (reason: string,
  * Live mode: every agent and merchant step is a fetch to /api/live/*, where the server signs as
  * FlyGate's agent or the merchant and sends to diana. The owner signs with their own QoreX wallet
  * (`liveOwner`, src/lib/qorex.ts): the server never holds an owner key (ADR-0003). /checkout
- * steps send only ids (offerId, scenario, bookingId, pnr), the mandate and the owner's session
+ * steps send only ids (offerId, bookingId, pnr), the mandate and the owner's session
  * (D-08).
  */
 export const liveChain: ChainPort = {
-  async signQuote({ offerId, scenario, mandate, session }) {
-    return postLive<CheckoutQuote>("/api/live/checkout", { step: "quote", offerId, scenario, mandate, ...session }, (reason, code) => ({ ok: false, code, reason }));
+  async signQuote({ offerId, mandate, session }) {
+    return postLive<CheckoutQuote>("/api/live/checkout", { step: "quote", offerId, mandate, ...session }, (reason, code) => ({ ok: false, code, reason }));
   },
   async verifyQuote({ quoteId }) {
     return postLive<QuoteCheck>("/api/live/checkout", { step: "verify", bookingId: quoteId }, (reason, code) => ({ ok: false, detail: reason, code, source: "live" }));
@@ -254,12 +229,6 @@ export const liveChain: ChainPort = {
   },
   async bookingState({ bookingId }) {
     return postLive<BookingStateResult>("/api/live/checkout", { step: "state", bookingId }, (reason, code) => ({ ok: false, source: "live", code, reason }));
-  },
-  async cancelBooking({ bookingId, session }) {
-    return postLive<CancelResult>("/api/live/checkout", { step: "cancel", bookingId, sessionKey: session?.sessionKey }, (reason, code) => ({ tx: liveFailure(reason, code) }));
-  },
-  async checkFareCap({ bookingId }) {
-    return postLive<FareCapCheck>("/api/live/checkout", { step: "farecap", bookingId }, (reason, code) => ({ source: "live", ok: false, code, detail: reason }));
   },
   async status() {
     let res: Response;
@@ -296,3 +265,11 @@ export const liveOwner = {
   },
 };
 
+
+/**
+ * The agent's flight search: FlyGate's server asks Duffel (test mode) for what the owner's
+ * on-chain mandate allows (#33, ADR-0004). Sends only the mandate and the owner's session.
+ */
+export function searchOffers(mandate: Mandate, session: LiveSession): Promise<OfferSearch> {
+  return postLive<OfferSearch>("/api/live/offers", { mandate, ...session }, (reason, code) => ({ ok: false, code, reason }));
+}
