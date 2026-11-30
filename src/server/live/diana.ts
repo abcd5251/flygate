@@ -72,6 +72,34 @@ async function cosmosTxOnce(rest: string, hash: string): Promise<IncludedCosmosT
   });
 }
 
+/** Longest wait, after an EVM receipt, for the REST index to list the tx's Cosmos hash. */
+const COSMOS_HASH_WAIT_MS = 10_000;
+
+/**
+ * The hash of the Cosmos tx (MsgEthereumTx) that carried EVM tx `evmHash`, from its
+ * `ethereum_tx.ethereumTxHash` event; undefined while it is not indexed.
+ */
+async function cosmosHashOnce(rest: string, evmHash: string): Promise<string | undefined> {
+  return retrying(async () => {
+    const url = `${rest}/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(`ethereum_tx.ethereumTxHash='${evmHash.toLowerCase()}'`)}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(READ_TIMEOUT_MS), cache: "no-store" });
+    const body = (await res.json().catch(() => ({}))) as { tx_responses?: { txhash: string }[]; message?: string };
+    // A QoreHttpError, so `retrying` retries a 429.
+    if (!res.ok) throw new QoreHttpError(res.status, url, body.message);
+    return body.tx_responses?.[0]?.txhash;
+  });
+}
+
+/** Polls `once` every TX_POLL_MS until it answers or `timeoutMs` would pass (0: one try). */
+async function polled<T>(once: () => Promise<T | undefined>, timeoutMs: number): Promise<T | undefined> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const found = await once();
+    if (found || Date.now() + TX_POLL_MS > deadline) return found;
+    await new Promise((r) => setTimeout(r, TX_POLL_MS));
+  }
+}
+
 /**
  * eth_call at latest. A JSON-RPC error that carries revert data (or says "reverted") is the
  * call's answer; anything else is an RPC error and throws. Retried on rate limiting only.
@@ -230,13 +258,11 @@ export function createDianaChain(network: LiveNetwork, mnemonics: Partial<Record
     ethCall(req) {
       return evmCall(url, req);
     },
-    async cosmosTx(hash, timeoutMs) {
-      const deadline = Date.now() + timeoutMs;
-      for (;;) {
-        const tx = await cosmosTxOnce(network.rest, hash);
-        if (tx || Date.now() + TX_POLL_MS > deadline) return tx;
-        await new Promise((r) => setTimeout(r, TX_POLL_MS));
-      }
+    cosmosTx(hash, timeoutMs) {
+      return polled(() => cosmosTxOnce(network.rest, hash), timeoutMs);
+    },
+    cosmosHashOf(evmHash, timeoutMs) {
+      return polled(() => cosmosHashOnce(network.rest, evmHash), timeoutMs);
     },
 
     async sendEvm(from, req, opts): Promise<BroadcastOutcome> {
@@ -270,7 +296,9 @@ export function createDianaChain(network: LiveNetwork, mnemonics: Partial<Record
       try {
         const receipt = await pub.waitForTransactionReceipt({ hash, timeout: Math.max(1, deadline - Date.now()), retryCount: 0 });
         if (receipt.status !== "success") return { status: "reverted", lane, hash, code: "evm revert", reason: "receipt status reverted" };
-        return { status: "success", lane, hash, height: Number(receipt.blockNumber) };
+        // The tx has landed: an unfindable Cosmos hash only costs the explorer link.
+        const cosmosHash = await polled(() => cosmosHashOnce(network.rest, hash), COSMOS_HASH_WAIT_MS).catch(() => undefined);
+        return { status: "success", lane, hash, height: Number(receipt.blockNumber), cosmosHash };
       } catch (err) {
         if (err instanceof WaitForTransactionReceiptTimeoutError) return { status: "timeout", lane, hash, code: "timeout", reason: errorText(err) };
         return { status: "failed", lane, hash, code: "receipt unknown", reason: errorText(err) };

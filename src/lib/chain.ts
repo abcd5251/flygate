@@ -118,8 +118,8 @@ export type QuoteCheck = { ok: boolean; detail: string; source: TxSource; readRe
  * `verified` whether it checked out (Live: confirmTicket() succeeded).
  */
 export type TicketProofResult = { proof: ChainTx; release: ChainTx; sigBytes?: number; sigPreview?: string; verified: boolean };
-/** A tx found on-chain by its event log (0x hash) and its explorer link. */
-export type OnchainTxRef = { hash: string; explorerUrl: string };
+/** A tx found on-chain by its event log (0x hash), and its explorer link when its Cosmos hash was found. */
+export type OnchainTxRef = { hash: string; explorerUrl?: string };
 
 /** FlightEscrow's Status of one booking, as its events tell it. */
 export type OnchainBookingState = "None" | "Locked" | "Released" | "Refunded";

@@ -8,7 +8,7 @@ import type { ChainTx } from "@/lib/types";
 import type { EthCallRequest, EvmTxRequest } from "./chain";
 import { CANCEL_REASON_OFFER_UNAVAILABLE } from "./cancel";
 import { readLiveConfig } from "./config";
-import type { FakeChain } from "./fake-chain";
+import { fakeCosmosHash, type FakeChain } from "./fake-chain";
 import { createLiveService } from "./service";
 import { env, ESCROW, healthyChain, roles, SESSION_KEY } from "./test-fixtures";
 
@@ -73,7 +73,7 @@ test("Booking fails: exactly 2 broadcasts, book then cancel() from the agent EOA
   assert.equal(cancel.tx.kind, "merchant", "the merchant's signature is the authority (D-19)");
   assert.equal(cancel.tx.lane, "evm");
   assert.match(cancel.tx.msg, /FlightEscrow\.cancel\(\) · submitted by agent/);
-  assert.equal(cancel.tx.explorerUrl, `https://explore.qore.network/tx/${cancel.tx.hash}`);
+  assert.equal(cancel.tx.explorerUrl, `https://explore.qore.network/tx/${fakeCosmosHash(cancel.tx.hash)}`);
 });
 
 test("after cancel() one read of the owner's budget in FlightEscrow, where the refund goes (ADR-0003)", async () => {

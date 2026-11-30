@@ -8,7 +8,11 @@ export type FakeCall = { method: keyof ServerChain; args: unknown[] };
 
 /** How the next broadcast ends. `code` / `reason` override the defaults of a failing mode. */
 export type FakeBroadcastMode = "success" | "revert" | "timeout" | "failed";
-export type FakeBroadcastSpec = FakeBroadcastMode | { mode: FakeBroadcastMode; code?: string; reason?: string };
+/** `cosmosHash: null` makes a successful EVM tx's Cosmos hash unfindable. */
+export type FakeBroadcastSpec = FakeBroadcastMode | { mode: FakeBroadcastMode; code?: string; reason?: string; cosmosHash?: null };
+
+/** The fake Cosmos hash of a fake EVM tx: uppercase, no 0x, and never equal to the EVM hash. */
+export const fakeCosmosHash = (evmHash: string) => `C0${evmHash.slice(4).toUpperCase()}`;
 
 export interface FakeChainState {
   chainId: number;
@@ -29,6 +33,8 @@ export interface FakeChainState {
   mandates: Record<string, FakeMandate>;
   /** Cosmos txs the owner's wallet sent, by uppercase hash; missing means not included (yet). */
   cosmosTxs: Record<string, IncludedCosmosTx>;
+  /** The Cosmos hash of each EVM tx, by its lowercase 0x hash; missing means not indexed. */
+  cosmosHashes: Record<string, string>;
   /**
    * Answers eth_call, except FlightEscrow.mandateOf (from `mandates`). The default runs pqcVerify
    * for real (ML-DSA-87 over the call's arguments) and returns "0x" for anything else.
@@ -65,7 +71,7 @@ const BROADCASTS: ReadonlySet<keyof ServerChain> = new Set(["sendEvm"]);
 /**
  * Test double for the server-side chain interface. Records every call in order, answers reads
  * from `state`, and ends each broadcast as `state.outcomes` says (success by default).
- * Hashes are deterministic and 0x-prefixed.
+ * Hashes are deterministic and 0x-prefixed; a landed EVM tx's Cosmos hash is `fakeCosmosHash`.
  */
 export class FakeChain implements ServerChain {
   readonly calls: FakeCall[] = [];
@@ -73,7 +79,7 @@ export class FakeChain implements ServerChain {
   private sent = 0;
 
   constructor(state: Partial<FakeChainState> = {}) {
-    this.state = { chainId: 9800, code: {}, pqc: {}, bank: {}, evm: {}, logs: [], mandates: {}, cosmosTxs: {}, fail: {}, outcomes: [], ...state };
+    this.state = { chainId: 9800, code: {}, pqc: {}, bank: {}, evm: {}, logs: [], mandates: {}, cosmosTxs: {}, cosmosHashes: {}, fail: {}, outcomes: [], ...state };
   }
 
   private record(method: keyof ServerChain, args: unknown[]) {
@@ -130,6 +136,10 @@ export class FakeChain implements ServerChain {
     this.record("cosmosTx", [hash, timeoutMs]);
     return this.state.cosmosTxs[hash.toUpperCase()];
   }
+  async cosmosHashOf(evmHash: Hex, timeoutMs: number) {
+    this.record("cosmosHashOf", [evmHash, timeoutMs]);
+    return this.state.cosmosHashes[evmHash.toLowerCase()];
+  }
   async sendEvm(from: LiveRole, tx: EvmTxRequest, opts: BroadcastOptions) {
     this.record("sendEvm", [from, tx, opts]);
     return this.outcome();
@@ -141,7 +151,12 @@ export class FakeChain implements ServerChain {
     const hash = `0x${this.sent.toString(16).padStart(64, "0")}`;
     const next = this.state.outcomes.shift() ?? "success";
     const spec = typeof next === "string" ? { mode: next } : next;
-    if (spec.mode === "success") return { status: "success", lane, hash };
+    if (spec.mode === "success") {
+      if (spec.cosmosHash === null) return { status: "success", lane, hash };
+      const cosmosHash = fakeCosmosHash(hash);
+      this.state.cosmosHashes[hash] = cosmosHash;
+      return { status: "success", lane, hash, cosmosHash };
+    }
     const d = DEFAULT_FAILURE[spec.mode];
     const status = spec.mode === "revert" ? "reverted" : spec.mode;
     return {

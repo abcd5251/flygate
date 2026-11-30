@@ -8,7 +8,7 @@ import { OFFERS } from "@/lib/offers";
 import type { ChainTx } from "@/lib/types";
 import type { BroadcastOptions, EthCallRequest, EvmTxRequest } from "./chain";
 import { readLiveConfig, type Env } from "./config";
-import type { FakeChain } from "./fake-chain";
+import { fakeCosmosHash, type FakeChain } from "./fake-chain";
 import { handleLiveCheckout } from "./http";
 import { BadRequest, createLiveService } from "./service";
 import { env, ESCROW, healthyChain, ownerSlot, roles, SESSION_KEY } from "./test-fixtures";
@@ -75,7 +75,8 @@ test("Ticketed: exactly 2 broadcasts, both from FlyGate's agent EOA (book, confi
   assert.equal(lock.lane, "evm");
   assert.equal(lock.msg, "FlyGate agent → FlightEscrow.book()");
   assert.match(lock.label, /from your budget/);
-  assert.equal(lock.explorerUrl, `https://explore.qore.network/tx/${lock.hash}`);
+  // The explorer finds a tx only by its Cosmos hash, never by the 0x EVM hash shown on the step.
+  assert.equal(lock.explorerUrl, `https://explore.qore.network/tx/${fakeCosmosHash(lock.hash)}`);
   assert.equal(proof.proof.ok, true);
   assert.equal(proof.proof.kind, "merchant");
   assert.match(proof.proof.msg, /submitted by agent/);
@@ -224,6 +225,17 @@ test("a failed broadcast is never resent: the repeat gets the failure", async ()
   const proof = await proofOf(svc, q.bookingId);
   assert.equal(proof.proof.code, "out of order");
   assert.equal(chain.broadcasts().length, 1);
+});
+
+test("a landed tx whose Cosmos hash cannot be found is still a Live tx, without an explorer link", async () => {
+  const chain = await healthyChain();
+  chain.state.outcomes.push({ mode: "success", cosmosHash: null });
+  const svc = service(chain);
+  const q = await quoteOf(svc);
+  const lock = await lockOf(svc, q.bookingId);
+  assert.equal(lock.ok, true);
+  assert.match(lock.hash, /^0x[0-9a-f]{64}$/);
+  assert.equal(lock.explorerUrl, undefined, "no link rather than one the explorer cannot open");
 });
 
 test("a timeout returns a failed step", async () => {

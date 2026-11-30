@@ -8,7 +8,7 @@ import { AirlineBadge } from "@/components/FlightCard";
 import { EmptyState, FlowBand } from "@/components/FlowBand";
 import { Card, cx, GhostButton, HashText, Pill, PrimaryButton, SourceTag, Spinner } from "@/components/ui";
 import { newBooking, STEP_META } from "@/lib/booking";
-import { explorerAddressUrl, fakeHash, fakePnr, liveChain, shortAddr, type ChainStatus } from "@/lib/chain";
+import { explorerAddressUrl, fakeHash, fakePnr, liveChain, shortAddr, type ChainStatus, type OnchainTxRef } from "@/lib/chain";
 import { checkOffer, rankOffers } from "@/lib/gate";
 import { formatDateLong, usd } from "@/lib/mandate";
 import { OFFERS, formatDuration } from "@/lib/offers";
@@ -110,7 +110,7 @@ export default function CheckoutPage() {
         setStep(key, { status: "failed", detail: `${r.code} · ${r.reason} · checked after a reload; nothing was sent again`, source: "live", at: Date.now() });
         return "stop";
       }
-      const found = (label: string, msg: string, ref: { hash: string; explorerUrl: string }): ChainTx => ({
+      const found = (label: string, msg: string, ref: OnchainTxRef): ChainTx => ({
         id: `live_${Date.now()}_${key}`,
         label,
         msg,

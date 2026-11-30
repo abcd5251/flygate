@@ -3,7 +3,7 @@ import { decodeEventLog } from "viem";
 import type { BookingStateResult, OnchainTxRef } from "@/lib/chain";
 import { EVENT_TOPICS, FLIGHT_ESCROW_ABI } from "@/lib/escrow";
 import type { EvmLog, Hex, ServerChain } from "./chain";
-import { errorText } from "./tx";
+import { errorText, explorerTxUrl } from "./tx";
 
 /**
  * The booking-state query (#24, D-28): what diana says happened to one booking, derived from the
@@ -25,7 +25,11 @@ export interface BookingStateDeps {
 }
 
 export function createBookingState({ chain, explorer, deployBlock, liveEscrow, settle }: BookingStateDeps) {
-  const ref = (hash: string): OnchainTxRef => ({ hash, explorerUrl: `${explorer}/tx/${hash}` });
+  /** The tx's 0x hash, with an explorer link when its Cosmos hash can be read (the explorer needs it). */
+  async function ref(hash: Hex): Promise<OnchainTxRef> {
+    const cosmosHash = await chain.cosmosHashOf(hash, 0).catch(() => undefined);
+    return cosmosHash ? { hash, explorerUrl: explorerTxUrl(explorer, cosmosHash) } : { hash };
+  }
 
   return async function bookingState(id: Hex): Promise<BookingStateResult> {
     const live = await liveEscrow();
@@ -48,7 +52,7 @@ export function createBookingState({ chain, explorer, deployBlock, liveEscrow, s
 
     const result: BookingStateResult = { ok: true, source: "live", bookingId: id, state: "None" };
     if (booked) {
-      result.booked = ref(booked.transactionHash);
+      result.booked = await ref(booked.transactionHash);
       try {
         const ev = decodeEventLog({ abi: FLIGHT_ESCROW_ABI, eventName: "Booked", topics: booked.topics as [Hex, ...Hex[]], data: booked.data });
         result.deadline = Number(ev.args.deadline);
@@ -59,8 +63,8 @@ export function createBookingState({ chain, explorer, deployBlock, liveEscrow, s
       return result;
     }
     // The contract moves Locked -> Released or Locked -> Refunded, never both.
-    if (refunded) return { ...result, state: "Refunded", refunded: ref(refunded.transactionHash) };
-    if (released) return { ...result, state: "Released", released: ref(released.transactionHash) };
+    if (refunded) return { ...result, state: "Refunded", refunded: await ref(refunded.transactionHash) };
+    if (released) return { ...result, state: "Released", released: await ref(released.transactionHash) };
     return { ...result, state: "Locked" };
   };
 }
