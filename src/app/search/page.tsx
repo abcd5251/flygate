@@ -128,7 +128,7 @@ export default function SearchPage() {
         for (const d of r.days.filter((x) => x.status === "failed")) push(feed("merchant", `${formatShortDate(d.date)}: no answer (${d.reason})`, "block"));
         const skipped = r.days.filter((d) => d.status === "skipped");
         if (skipped.length) push(feed("agent", `Your window is longer than 7 days: searched the first 7, skipped ${skipped.length}`));
-        if (r.dropped) push(feed("agent", `Left out ${r.dropped} offer${r.dropped === 1 ? "" : "s"} FlyGate can't price in US$`));
+        if (r.dropped) push(feed("agent", `Left out ${r.dropped} offer${r.dropped === 1 ? "" : "s"} FlyGate can't book: no US$ rate for their currency, or not a whole one-way fare`));
       }
       // Offers kept from an earlier run may have expired meanwhile: the agent books none of them.
       if (Date.now() > found.expiresAt) {
