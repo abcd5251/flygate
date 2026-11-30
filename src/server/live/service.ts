@@ -1,7 +1,6 @@
 import "server-only";
 import type { ChainStatus, ClosePlan, MandatePlan, OwnerState, WalletMessage } from "@/lib/chain";
 import type { ChainTx } from "@/lib/types";
-import type { OfferSearch } from "@/lib/types";
 import { ALGORITHM_ML_DSA_87 } from "../../../scripts/evm/pqcKeyStatus";
 import type { DuffelClient } from "../duffel/client";
 import type { Hex, ServerChain } from "./chain";
@@ -26,11 +25,10 @@ import {
 } from "./mandate";
 import { formatQor, WEI_PER_UQOR } from "./money";
 import { createCheckout, type CheckoutInput, type CheckoutResponse } from "./checkout";
-import { createSearch, type SearchInput } from "./search";
 import { errorText, txFactory, type Clock } from "./tx";
 
 export { BadRequest };
-export type { Clock, SearchInput };
+export type { Clock };
 
 export const DIANA_EVM_CHAIN_ID = 9800;
 /** How long one status result is reused (D-27). */
@@ -69,8 +67,6 @@ export interface LiveService {
   mandate(input: MandateInput): Promise<MandateResponse>;
   /** One step of a Live /checkout. Broadcasting steps are idempotent per (step, bookingId). */
   checkout(input: CheckoutInput): Promise<CheckoutResponse>;
-  /** The agent's Duffel search under the owner's on-chain mandate (#33). */
-  searchOffers(input: SearchInput): Promise<OfferSearch>;
 }
 
 export interface LiveServiceDeps {
@@ -78,10 +74,10 @@ export interface LiveServiceDeps {
   duffel: DuffelClient;
   config: LiveConfig;
   clock: Clock;
-  /** How long a search waits for Duffel (default SEARCH_TIMEOUT_MS; tests shorten it). */
-  searchTimeoutMs?: number;
   /** Overrides QUOTE_DUFFEL_TIMEOUT_MS (tests). */
   quoteTimeoutMs?: number;
+  /** Told when the merchant paid a held Duffel order, so the trip it belongs to is marked paid. */
+  onOrderPaid?: (orderId: string, bookingReference: string) => void;
 }
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
@@ -98,7 +94,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 
 const qorNumber = (uqor: bigint) => formatQor(uqor).replace(/ QOR$/, "");
 
-export function createLiveService({ chain, duffel, config, clock, searchTimeoutMs, quoteTimeoutMs }: LiveServiceDeps): LiveService {
+export function createLiveService({ chain, duffel, config, clock, quoteTimeoutMs, onOrderPaid }: LiveServiceDeps): LiveService {
   const explorer = config.network.explorer;
   let keys: Promise<LiveKeys> | undefined;
   let cached: { at: number; result: Promise<LiveStatus> } | undefined;
@@ -337,11 +333,7 @@ export function createLiveService({ chain, duffel, config, clock, searchTimeoutM
     return { escrow: st.escrow as Hex };
   }
 
-  const checkoutSteps = createCheckout({ chain, duffel, config, clock, keys: liveKeys, liveEscrow, duffelTimeoutMs: quoteTimeoutMs });
+  const checkoutSteps = createCheckout({ chain, duffel, config, clock, keys: liveKeys, liveEscrow, duffelTimeoutMs: quoteTimeoutMs, onOrderPaid });
 
-  // ---------------------------------------------------------------- /search (Duffel)
-
-  const searchOffers = createSearch({ chain, duffel, config, clock, keys: liveKeys, liveEscrow, timeoutMs: searchTimeoutMs });
-
-  return { status, mandate, checkout: checkoutSteps.checkout, searchOffers };
+  return { status, mandate, checkout: checkoutSteps.checkout };
 }

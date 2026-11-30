@@ -26,9 +26,9 @@ export function Logo({ light = false }: { light?: boolean }) {
 
 /** Where "My trip" leads: the furthest step this session has reached. */
 function tripHref(state: AppState): string | undefined {
-  if (!state.signed) return undefined;
-  if (!state.booking) return "/mandate";
-  return state.booking.status === "succeeded" ? "/ticket" : "/checkout";
+  if (state.booking) return state.booking.status === "succeeded" ? "/ticket" : "/checkout";
+  if (state.trip) return state.signed ? "/mandate" : `/trip/${state.trip.id}?t=${encodeURIComponent(state.trip.token)}`;
+  return state.tripId ? `/trip/${state.tripId}` : undefined;
 }
 
 export function Header() {

@@ -7,9 +7,9 @@ import { AlertTriangle, ArrowRight, Check, CheckCircle2, ExternalLink, Lock, Shi
 import { AirlineBadge } from "@/components/FlightCard";
 import { EmptyState, FlowBand } from "@/components/FlowBand";
 import { Card, cx, GhostButton, HashText, Pill, PrimaryButton, SourceTag, Spinner } from "@/components/ui";
-import { heldInEscrow, newBooking, STEP_META } from "@/lib/booking";
-import { explorerAddressUrl, fakeHash, fakePnr, liveChain, shortAddr, type ChainStatus, type OnchainTxRef } from "@/lib/chain";
-import { checkOffer, rankOffers } from "@/lib/gate";
+import { heldInEscrow, STEP_META } from "@/lib/booking";
+import { explorerAddressUrl, liveChain, shortAddr, type ChainStatus, type OnchainTxRef } from "@/lib/chain";
+import { checkOffer } from "@/lib/gate";
 import { formatDateLong, usd } from "@/lib/mandate";
 import { formatDuration } from "@/lib/offers";
 import { liveSession, useApp } from "@/lib/store";
@@ -76,7 +76,8 @@ export default function CheckoutPage() {
 
     function quoteInput() {
       const s = latest();
-      return { offerId: offer!.id, mandate: s.draft, mandateHash: s.signed?.hash, session: liveSession(s) };
+      // A trip's booking is quoted from the Duffel order the agent held (ADR-0005).
+      return { offerId: offer!.id, orderId: s.booking?.orderId, mandate: s.draft, mandateHash: s.signed?.hash, session: liveSession(s) };
     }
 
     /**
@@ -194,13 +195,25 @@ export default function CheckoutPage() {
           return "next";
         }
         case "order": {
-          setStep(key, { status: "done", detail: `Airline order ord_${fakeHash().slice(2, 14)} created (Duffel sandbox)`, at: Date.now() });
+          // Pays the held Duffel order now that escrow holds the price; never resent (D-28).
+          const r = await chain.payOrder({ bookingId: b.bookingId, session: liveSession(latest()) });
+          if (cancelled) return "stop";
+          if (!r.ok) {
+            if (r.refund?.ok) {
+              addTx(r.refund);
+              update((st) => ({ ...st, spentUsd: Math.max(0, st.spentUsd - (b.quotedPriceUsd ?? b.priceUsd)) }));
+              patchBooking((bk) => ({ ...bk, refunded: true }));
+            }
+            setStep(key, { status: "failed", detail: `${r.code} · ${r.reason}`, ...(r.refund?.ok ? txStep(r.refund) : {}), at: Date.now() });
+            return "stop";
+          }
+          patchBooking((bk) => ({ ...bk, pnr: r.bookingReference }));
+          setStep(key, { status: "done", detail: `Paid ${r.amount} for order ${r.orderId} (Duffel test mode)`, at: Date.now() });
           return "next";
         }
         case "ticket": {
-          const pnr = fakePnr();
-          patchBooking((bk) => ({ ...bk, pnr }));
-          setStep(key, { status: "done", detail: `Booking ref ${pnr}`, at: Date.now() });
+          const pnr = latest().booking?.pnr ?? "";
+          setStep(key, { status: "done", detail: `Booking ref ${pnr} from the airline, via Duffel`, at: Date.now() });
           return "next";
         }
         case "proof": {
@@ -297,14 +310,13 @@ export default function CheckoutPage() {
     return (
       <>
         <FlowBand current={3} title="Gate check" />
-        <EmptyState title="No booking yet" body="Let the agent pick a flight first." href={state.signed ? "/search" : "/"} cta={state.signed ? "Back to search" : "Set up a trip"} />
+        <EmptyState title="No booking yet" body="Approve a flight the agent held first." href={state.trip ? "/mandate" : "/"} cta={state.trip ? "Back to approval" : "Start a trip"} />
       </>
     );
   }
 
   const m = state.draft;
   const price = booking.quotedPriceUsd ?? booking.priceUsd;
-  const alternative = state.search ? rankOffers(state.search.offers, m).passed.find((o) => o.id !== offer.id) : undefined;
   const blockedBy = booking.steps.find((s) => s.key === "rules" && s.status === "failed");
   const locked = booking.steps.find((s) => s.key === "lock")?.status === "done";
   // A step failed (timeout, RPC error, revert): nothing is resent until the owner asks (D-26).
@@ -321,15 +333,10 @@ export default function CheckoutPage() {
     setAttempt((n) => n + 1);
   }
 
-  function retryWith(o: typeof offer) {
-    if (!o) return;
-    update((s) => ({ ...s, booking: newBooking(o) }));
-  }
-
-  /** Back to /search for fresh Duffel offers (an offer may have expired or moved). */
-  function searchAgain() {
-    update((s) => ({ ...s, booking: undefined, agent: undefined, search: undefined }));
-    router.push("/search");
+  /** Start over from the home page: the agent searches again and holds a new seat. */
+  function newTrip() {
+    update((s) => ({ ...s, booking: undefined, trip: undefined, signed: undefined }));
+    router.push("/");
   }
 
   return (
@@ -344,12 +351,7 @@ export default function CheckoutPage() {
                 {blockedBy?.detail ?? "The offer no longer fits your mandate. The agent stopped before paying."} Nothing left your wallet.
               </p>
               <div className="mt-4 flex flex-wrap gap-3">
-                {alternative && (
-                  <PrimaryButton onClick={() => retryWith(alternative)}>
-                    Book {alternative.flightNo} · {usd(alternative.priceUsd)} instead
-                  </PrimaryButton>
-                )}
-                <GhostButton onClick={searchAgain}>Back to search</GhostButton>
+                <GhostButton onClick={newTrip}>Start a new trip</GhostButton>
               </div>
             </Callout>
           )}
@@ -358,8 +360,8 @@ export default function CheckoutPage() {
               <p>{liveFailed.detail ?? "failed"}. Nothing was sent again.</p>
               {stuckInEscrow && <EscrowNotice bookingId={booking.bookingId} />}
               <div className="mt-4 flex flex-wrap gap-3">
-                <PrimaryButton onClick={tryAgain}>Try again</PrimaryButton>
-                {!heldInEscrow(booking) && <GhostButton onClick={searchAgain}>Back to search</GhostButton>}
+                {!booking.refunded && <PrimaryButton onClick={tryAgain}>Try again</PrimaryButton>}
+                {!heldInEscrow(booking) && <GhostButton onClick={newTrip}>Start a new trip</GhostButton>}
               </div>
             </Callout>
           )}

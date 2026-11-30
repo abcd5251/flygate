@@ -5,36 +5,47 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, Lock, ShieldCheck } from "lucide-react";
 import { BoardingPass } from "@/components/BoardingPass";
-import { FlowBand } from "@/components/FlowBand";
+import { FlightCard } from "@/components/FlightCard";
+import { EmptyState, FlowBand } from "@/components/FlowBand";
 import { Card, HashText, PrimaryButton, SourceTag } from "@/components/ui";
 import { HeldBookingNotice } from "@/components/HeldBookingNotice";
 import { WalletModal } from "@/components/WalletModal";
 import { keccak256, type Hex } from "viem";
 import { CHAIN, liveChain, liveOwner, shortAddr, type ChainStatus, type MandatePlan } from "@/lib/chain";
 import { formatExpiry, mandateRules, usd } from "@/lib/mandate";
-import { encryptPassenger } from "@/lib/pq";
 import { connectQorex, isRejection, newSessionKey, QOREX_INSTALL_URL, signAndBroadcast } from "@/lib/qorex";
-import { heldInEscrow } from "@/lib/booking";
+import { heldInEscrow, newBooking } from "@/lib/booking";
 import { useApp } from "@/lib/store";
-import type { LiveAddresses, PassengerInput } from "@/lib/types";
+import type { LiveAddresses } from "@/lib/types";
 
 /** ML-DSA-87 signature size: the post-quantum half of every QoreX transaction signature. */
 const ML_DSA_87_SIG_BYTES = 4627;
 
 export default function MandatePage() {
   const router = useRouter();
-  const { state, update, addTx, latest } = useApp();
-  const m = state.draft;
+  const { state, ready, update, addTx, latest } = useApp();
+  const trip = state.trip;
+  // The mandate for exactly the held flight (ADR-0005); the owner can't widen it here.
+  const m = trip?.held.mandate ?? state.draft;
   const [walletOpen, setWalletOpen] = useState(false);
-  const encRef = useRef<Awaited<ReturnType<typeof encryptPassenger>> | null>(null);
   /** Live: this signing's session key, the wallet plan, and what the wallet sent. */
   const liveRef = useRef<{ owner: string; sessionKey: string; plan?: Extract<MandatePlan, { ok: true }>; txHash?: string; shield?: string } | null>(null);
   const signed = state.signed;
   const rules = mandateRules(m);
-  const p = state.passengerInput;
   const [live, setLive] = useState<ChainStatus | undefined>();
   const liveAddrs: LiveAddresses | undefined = live?.addresses;
-  const passengerReady = [p.surname, p.givenName, p.passportNo, p.nationality].every((v) => v.trim().length > 0);
+  // The clock is read only in the browser, to tell when the hold lapses.
+  const [now, setNow] = useState<number | undefined>();
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const t = setInterval(tick, 30_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, []);
+  const lapsed = !!trip && now !== undefined && Date.parse(trip.held.payBy) <= now;
 
   // The addresses the server signs with (public data only), for the wallet and the mandate.
   useEffect(() => {
@@ -47,22 +58,12 @@ export default function MandatePage() {
     };
   }, []);
 
-  function setPassenger(patch: Partial<PassengerInput>) {
-    update((s) => ({ ...s, passengerInput: { ...s.passengerInput, ...patch } }));
-  }
-
   const steps = [
-    { label: "Encrypt the passport for the merchant (ML-KEM-1024)" },
-    { label: `Prepare: deposit up to ${usd(m.maxFareUsd * m.maxTickets)} of QOR + the mandate for FlyGate's agent` },
+    { label: "Connect QoreX and make this tab's session key" },
+    { label: `Prepare: deposit ${usd(m.maxFareUsd)} of QOR + a mandate for this flight only` },
     { label: "Approve in QoreX (secp256k1 + ML-DSA-87)" },
     { label: "FlightEscrow holds your deposit and rules" },
   ];
-
-  async function encrypt() {
-    const e = await encryptPassenger(p);
-    encRef.current = e;
-    return `KEM ${e.kemCiphertextBytes.toLocaleString()} bytes + AES-GCM ${e.aesCiphertextBytes} bytes`;
-  }
 
   /**
    * The owner's own QoreX wallet signs one transaction (deposit + openMandate); FlyGate's
@@ -73,7 +74,7 @@ export default function MandatePage() {
       // A fresh session key per signing: its hash goes into the on-chain mandateHash.
       const owner = latest().wallet ?? (await connectWallet());
       liveRef.current = { owner, sessionKey: newSessionKey() };
-      return encrypt();
+      return `${shortAddr(owner, 9, 4)} · session key kept in this tab only`;
     }
     const l = liveRef.current!;
     const controlHash = keccak256(l.sessionKey as Hex);
@@ -109,9 +110,8 @@ export default function MandatePage() {
   }
 
   function onSigned() {
-    const e = encRef.current;
     const l = liveRef.current;
-    if (!e || !l?.plan) return;
+    if (!l?.plan) return;
     const signed = {
       hash: l.plan.mandateHash,
       sigBytes: ML_DSA_87_SIG_BYTES,
@@ -122,32 +122,46 @@ export default function MandatePage() {
       agentAddress: l.plan.agent,
       live: { owner: l.owner, sessionKey: l.sessionKey, depositQor: l.plan.depositQor, budgetQor: l.plan.budgetQor, shield: l.shield },
     };
-    update((s) => ({
-      ...s,
-      signed,
-      passenger: {
-        displayName: `${s.passengerInput.surname} / ${s.passengerInput.givenName}`,
-        passportMasked: `${s.passengerInput.passportNo.slice(0, 2)}•••••${s.passengerInput.passportNo.slice(-2)}`,
-        kemCiphertextBytes: e.kemCiphertextBytes,
-        aesCiphertextBytes: e.aesCiphertextBytes,
-        preview: e.preview,
-      },
-    }));
+    update((s) => ({ ...s, signed }));
     setWalletOpen(false);
   }
 
+  /** The agent books the held flight: checkout pays its Duffel order once escrow holds the price. */
+  function book() {
+    if (!trip || heldInEscrow(latest().booking)) return;
+    update((s) => ({ ...s, booking: newBooking(trip.held.offer, trip.held.orderId) }));
+    router.push("/checkout");
+  }
+
   const ownerTxs = state.txs.filter((t) => t.kind === "owner").slice(0, 3).reverse();
+  const reviewHref = trip ? `/trip/${trip.id}?t=${encodeURIComponent(trip.token)}` : "/";
+
+  if (!ready) return null;
+  if (!trip) {
+    return (
+      <>
+        <FlowBand current={2} title="Approve a held flight" />
+        <EmptyState
+          title="No flight to approve yet"
+          body="Start a trip: the agent holds a seat for free and emails you a link. Open that link to approve it here."
+          href={state.tripId ? `/trip/${state.tripId}` : "/"}
+          cta={state.tripId ? "See your trip" : "Start a trip"}
+        />
+      </>
+    );
+  }
 
   return (
     <>
       <FlowBand
-        current={1}
-        title={signed ? "Mandate signed" : "Sign your mandate"}
-        subtitle={signed ? "The agent can now book, but only inside these rules." : "Sign once. The agent can only act inside these rules."}
+        current={2}
+        title={signed ? "Approved" : `Approve ${trip.held.offer.flightNo} · ${usd(trip.held.offer.priceUsd)}`}
+        subtitle={signed ? "The agent can now book this flight, and nothing else." : "One signature in your QoreX wallet. It pays for this flight only, and only once it is ticketed."}
       />
 
       <div className="mx-auto -mt-14 grid max-w-[1440px] gap-6 px-4 pb-24 lg:grid-cols-[1fr_400px] lg:px-8">
         <div className="min-w-0 space-y-6">
+          <FlightCard offer={trip.held.offer} checked={false} picked pickReason="Held for you, not paid" />
           <BoardingPass m={m} hash={signed?.hash} signedLabel={signed ? "Signed · ML-DSA-87" : undefined} />
 
           <Card className="overflow-hidden">
@@ -184,26 +198,17 @@ export default function MandatePage() {
                 <Lock className="size-3.5" /> Encrypted in your browser. The agent never sees it.
               </span>
             </div>
-            {signed && state.passenger ? (
-              <div className="grid gap-4 sm:grid-cols-3">
-                <Info k="Name" v={state.passenger.displayName} />
-                <Info k="Passport" v={state.passenger.passportMasked} />
-                <div>
-                  <p className="text-xs text-muted">Sent to merchant as</p>
-                  <p className="font-mono text-xs break-all text-ink-2">0x{state.passenger.preview}…</p>
-                  <p className="mt-1 flex items-center gap-2 text-xs text-muted">
-                    ML-KEM-1024 ciphertext <SourceTag kind="crypto" />
-                  </p>
-                </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Info k="Name" v={trip.held.passengerName} />
+              <Info k="Passport" v={state.passenger?.passportMasked ?? "Sealed"} />
+              <div>
+                <p className="text-xs text-muted">Sent to merchant as</p>
+                {state.passenger && <p className="font-mono text-xs break-all text-ink-2">0x{state.passenger.preview}…</p>}
+                <p className="mt-1 flex items-center gap-2 text-xs text-muted">
+                  ML-KEM-1024 ciphertext <SourceTag kind="crypto" />
+                </p>
               </div>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-4">
-                <Input label="Surname" placeholder="As in passport" value={p.surname} onChange={(v) => setPassenger({ surname: v.toUpperCase() })} />
-                <Input label="Given name" placeholder="As in passport" value={p.givenName} onChange={(v) => setPassenger({ givenName: v.toUpperCase() })} />
-                <Input label="Passport no." placeholder="e.g. 312345678" value={p.passportNo} onChange={(v) => setPassenger({ passportNo: v })} />
-                <Input label="Nationality" placeholder="e.g. TWN" value={p.nationality} onChange={(v) => setPassenger({ nationality: v.toUpperCase() })} />
-              </div>
-            )}
+            </div>
           </Card>
         </div>
 
@@ -242,9 +247,15 @@ export default function MandatePage() {
                     </li>
                   ))}
                 </ul>
-                <PrimaryButton className="w-full" onClick={() => router.push("/search")}>
-                  Let the agent book <ArrowRight className="size-5" />
-                </PrimaryButton>
+                {state.booking?.orderId === trip.held.orderId ? (
+                  <PrimaryButton className="w-full" onClick={() => router.push(state.booking?.status === "succeeded" ? "/ticket" : "/checkout")}>
+                    Continue to checkout <ArrowRight className="size-5" />
+                  </PrimaryButton>
+                ) : (
+                  <PrimaryButton className="w-full" onClick={book}>
+                    Book {trip.held.offer.flightNo} now <ArrowRight className="size-5" />
+                  </PrimaryButton>
+                )}
                 <CloseMandate owner={signed.live.owner} />
               </div>
             ) : (
@@ -252,8 +263,8 @@ export default function MandatePage() {
                 <h2 className="text-lg font-bold text-ink">One signature sets 3 things</h2>
                 <ol className="space-y-3 text-sm">
                   {[
-                    `Deposit up to ${usd(m.maxFareUsd * m.maxTickets)} of QOR into FlightEscrow`,
-                    `The agent may spend it only on ${usd(m.maxFareUsd)} tickets that match, until ${formatExpiry(m.expiresAt)}`,
+                    `Deposit ${usd(m.maxFareUsd)} of QOR into FlightEscrow`,
+                    `The agent may spend it only on ${trip.held.offer.flightNo} on ${m.departFrom}, at most ${usd(m.maxFareUsd)}, until ${formatExpiry(m.expiresAt)}`,
                     "Withdraw what is unspent any time",
                   ].map((t, i) => (
                     <li key={t} className="flex gap-3">
@@ -267,14 +278,11 @@ export default function MandatePage() {
                   You sign in your own QoreX wallet. FlyGate never sees your keys or recovery phrase.
                 </p>
                 {heldInEscrow(state.booking) && <HeldBookingNotice booking={state.booking} />}
-                <PrimaryButton className="w-full py-4" disabled={!passengerReady || live?.available === false || heldInEscrow(state.booking)} onClick={() => setWalletOpen(true)}>
+                <PrimaryButton className="w-full py-4" disabled={live?.available === false || heldInEscrow(state.booking) || lapsed} onClick={() => setWalletOpen(true)}>
                   {!state.wallet ? "Connect QoreX and sign" : "Sign with QoreX"}
                 </PrimaryButton>
-                {live?.available === false ? (
-                  <p className="text-center text-xs text-block">Booking is offline right now. Please try again later.</p>
-                ) : (
-                  !passengerReady && <p className="text-center text-xs text-muted">Fill in the traveler details to sign.</p>
-                )}
+                {live?.available === false && <p className="text-center text-xs text-block">Booking is offline right now. Please try again later.</p>}
+                {lapsed && <p className="text-center text-xs text-block">The hold lapsed. Nothing was spent; start a new trip.</p>}
                 {!state.wallet && (
                   <p className="text-center text-xs text-muted">
                     No QoreX yet?{" "}
@@ -283,8 +291,8 @@ export default function MandatePage() {
                     </a>
                   </p>
                 )}
-                <Link href="/" className="block text-center text-sm text-brand hover:underline">
-                  Edit trip
+                <Link href={reviewHref} className="block text-center text-sm text-brand hover:underline">
+                  Back to the held flight
                 </Link>
               </div>
             )}
@@ -297,11 +305,11 @@ export default function MandatePage() {
           open
           title="Sign flight mandate"
           summary={[
-            { k: "Route", v: `${m.origin.city} → ${m.destination.city}` },
+            { k: "Flight", v: `${trip.held.offer.flightNo} · ${m.origin.city} → ${m.destination.city} · ${m.departFrom}` },
             { k: "Max fare", v: usd(m.maxFareUsd) },
             { k: "Expires", v: formatExpiry(m.expiresAt) },
             { k: "Agent", v: liveAddrs ? shortAddr(liveAddrs.agent.signer, 9, 4) : "FlyGate agent" },
-            { k: "Deposit", v: `up to ${usd(m.maxFareUsd * m.maxTickets)} in QOR` },
+            { k: "Deposit", v: `${usd(m.maxFareUsd)} in QOR` },
           ]}
           accounts={[
             { k: "Pays from", v: state.wallet ? shortAddr(state.wallet, 10, 6) : "the QoreX account you connect" },
@@ -332,15 +340,6 @@ function Row({ k, children }: { k: string; children: React.ReactNode }) {
       <dt className="text-muted">{k}</dt>
       <dd>{children}</dd>
     </div>
-  );
-}
-
-function Input({ label, value, placeholder, onChange }: { label: string; value: string; placeholder?: string; onChange: (v: string) => void }) {
-  return (
-    <label className="block min-w-0 rounded-xl border border-line px-4 py-2 focus-within:border-brand">
-      <span className="block text-xs text-muted">{label}</span>
-      <input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className="w-full bg-transparent font-bold text-ink outline-none placeholder:font-normal placeholder:text-muted" />
-    </label>
   );
 }
 

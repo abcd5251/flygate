@@ -26,6 +26,18 @@ _Avoid_: flight (a flight is the plane; one flight has many offers), fare, deal
 Duffel's own test airline (IATA `ZZ`), shown beside real airlines' sandbox fares in test mode.
 _Avoid_: fake airline, demo airline
 
+**Trip** (ADR-0005):
+One request the owner starts on the home page: the agent searches for it in the background, holds one seat, and emails the owner. It ends held, paid, expired, or with nothing held.
+_Avoid_: search job, task
+
+**Hold** (ADR-0005):
+A Duffel hold order: a seat kept for the traveler without paying, until its `payment_required_by`. Free; it lapses by itself when not paid.
+_Avoid_: reservation, deposit
+
+**Review link** (ADR-0005):
+The link in the agent's email, signed for one trip until its hold lapses. It shows the held flight; it can't spend anything.
+_Avoid_: approval link, magic link
+
 ## On-chain authority
 
 **Mandate** (proposed, live-checkout/D-15):

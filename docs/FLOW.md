@@ -1,5 +1,7 @@
 # FlyGate 整體流程設計
 
+> ⚠️ **流程已改（ADR-0005，hold-and-approve）**：現在是「首頁輸入條件＋Email → agent 在背景搜尋並用 Duffel hold 免費保留 → 寄信 → 點連結看票 → `/mandate` 簽一次只限這張票的授權 → `/checkout` 鎖款、付清 hold order、開票放款」。`/search` 已移除。設計見 `docs/features/hold-and-approve/spec.md`；本文件下方的流程圖與 Demo 腳本尚未全部改寫。
+
 > 網頁介面全部是英文；這份文件給團隊看，用中文寫，按鈕名稱照網頁上的英文。
 
 > 目標：評審在 3 分鐘內看懂三件事。
@@ -126,7 +128,7 @@ Agent：讀取授權 → 查價 → 閘門檢查 → 排序 → 倒數 ──▶
 | 閘門規則檢查 | **真的**，`src/lib/gate.ts` | 保留，並在合約裡重複檢查 |
 | 一句話解析 | 規則式解析（`parseIntent`） | 換成 Claude，解析結果仍要經過同一個閘門 |
 | 航班報價 | **真的（Duffel 測試模式）**：`POST /api/live/offers` 依已簽的 mandate 每天查一次（最多 7 天），回傳真實航空公司的沙盒報價與 Duffel Airways；結帳時伺服器再向 Duffel 取一次報價後才簽（ADR-0004） | — |
-| 訂單、訂位代號 | 模擬：下單步驟與訂位代號仍是隨機值 | #34：在 Duffel 測試模式下單，換成真實 booking reference |
+| 訂單、訂位代號 | **真的（Duffel 測試模式）**：agent 建立 hold order 保留座位；`book()` 鎖款後商家用 `POST /air/payments` 付清，訂位代號是 Duffel 回傳的 booking reference（ADR-0005） | — |
 | 鎖款（`book()`，`pqcVerify` 驗商家報價） | **真的（diana）**：[book](https://explore.qore.network/tx/0x68557823256ccc7a0b01f8b7814de520ae66998574fec8df5a7d879c823e0a2c)，351,734 gas | 網頁顯示 `FlightEscrow` [`0xAEF0d6a8…CE10`](https://explore.qore.network/address/0xAEF0d6a8B85A9a95091818c3142B8b065C7fCE10)（Real · diana），交易雜湊仍是模擬的 |
 | 放款（`confirmTicket()` 驗開票證明，發出 `Released`） | **真的（diana）**：[confirmTicket](https://explore.qore.network/tx/0xe8050f43da7c493cd40d1dfcf468e5f0d20ee1960912c1ec6d9924790ba5e971)，238,661 gas，商家收到 1 QOR | 同上 |
 | 退款（`cancel()` 商家失敗證明；`refund()` 逾時） | **真的（diana）**：[book](https://explore.qore.network/tx/0x1c3d97028798fdd7d1c59a2b4e618f175d2fe351b0fab2b8e7dc52835f491565) → [cancel](https://explore.qore.network/tx/0x830326a3215b838fcf00ffbdfbfe6a39a8f87d6613c10cfbfcfc208f9eb40717)（243,690 gas）；[book](https://explore.qore.network/tx/0xf73140e3e3c6fb08c14d63710d1702bea8f7b48815ce355b9e96783906db9540) → 等 120 秒 → [refund](https://explore.qore.network/tx/0x1e17565c5ee8d038c1d76589fbbdc2777aed214bccca00d03f0b85571bca5d95)（50,112 gas）；退款都回到 owner | 同上 |

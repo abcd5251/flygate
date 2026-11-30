@@ -1,4 +1,4 @@
-import type { Cabin, Mandate, OfferCabin, PassengerInput, Place } from "./types";
+import type { Cabin, Mandate, Offer, OfferCabin, PassengerInput, Place } from "./types";
 
 export const PLACES: Record<string, Place> = {
   TPE: { code: "TPE", city: "Taipei", airportName: "Taoyuan International", airports: ["TPE"] },
@@ -51,7 +51,25 @@ export function defaultMandate(): Mandate {
 }
 
 export function defaultPassenger(): PassengerInput {
-  return { surname: "", givenName: "", passportNo: "", nationality: "" };
+  return { surname: "", givenName: "", passportNo: "", nationality: "", bornOn: "", gender: "", phone: "" };
+}
+
+/**
+ * The mandate that pays for one held flight and nothing else (ADR-0005): its day, cabin and
+ * route, one ticket, capped at its price, expiring when the hold lapses (or earlier, if the trip
+ * request said so).
+ */
+export function heldMandate(request: Mandate, offer: Offer, payBy: string): Mandate {
+  const expires = Math.min(Date.parse(request.expiresAt), Date.parse(payBy));
+  return {
+    ...request,
+    departFrom: offer.date,
+    departTo: offer.date,
+    maxFareUsd: offer.priceUsd,
+    maxTickets: 1,
+    passengers: 1,
+    expiresAt: new Date(expires).toISOString(),
+  };
 }
 
 export const EXAMPLE_INTENT = "Taipei to Tokyo, Dec 20, economy, refundable, max $400";

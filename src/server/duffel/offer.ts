@@ -1,6 +1,6 @@
 import "server-only";
 import type { Cabin, Offer, OfferCabin } from "@/lib/types";
-import type { DuffelCabin, DuffelOffer } from "./client";
+import type { DuffelCabin, DuffelOffer, DuffelOrder } from "./client";
 
 export const DUFFEL_CABIN: Record<Cabin, DuffelCabin> = { economy: "economy", premium: "premium_economy", business: "business" };
 const CABIN_OF: Record<string, OfferCabin> = { economy: "economy", premium_economy: "premium", business: "business", first: "first" };
@@ -32,6 +32,33 @@ const minutesBetween = (a: string, b: string) => Math.round((Date.parse(`${b}Z`)
  * An offer that doesn't say it is refundable counts as non-refundable.
  */
 export function toOffer(o: DuffelOffer, usdPer: Record<string, number>): Offer | undefined {
+  const offer = mapFare(o, usdPer);
+  if (!offer) return undefined;
+  const pay = o.payment_requirements;
+  // Holdable: Duffel lets the order wait for payment, and needs no passport data up front.
+  if (pay && !pay.requires_instant_payment && pay.payment_required_by && !o.passenger_identity_documents_required) {
+    offer.hold = { payBy: pay.payment_required_by, ...(pay.price_guarantee_expires_at ? { priceGuaranteedUntil: pay.price_guarantee_expires_at } : {}) };
+  }
+  return offer;
+}
+
+/**
+ * A held Duffel order as FlyGate's Offer, priced at the order's latest total (ADR-0005). `id` is
+ * the order id; `expiresAt` is when the hold lapses unpaid.
+ */
+export function orderOffer(o: DuffelOrder, usdPer: Record<string, number>): Offer | undefined {
+  const offer = mapFare({ ...o, expires_at: o.payment_status.payment_required_by ?? "" }, usdPer);
+  if (!offer) return undefined;
+  const pay = o.payment_status;
+  if (pay.awaiting_payment && pay.payment_required_by) {
+    offer.hold = { payBy: pay.payment_required_by, ...(pay.price_guarantee_expires_at ? { priceGuaranteedUntil: pay.price_guarantee_expires_at } : {}) };
+  }
+  return offer;
+}
+
+type Fare = Pick<DuffelOffer, "id" | "expires_at" | "total_amount" | "total_currency" | "partial" | "conditions" | "slices">;
+
+function mapFare(o: Fare, usdPer: Record<string, number>): Offer | undefined {
   const rate = usdPer[o.total_currency];
   const slice = o.slices[0];
   const segments = slice?.segments ?? [];
