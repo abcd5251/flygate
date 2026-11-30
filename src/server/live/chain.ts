@@ -29,9 +29,11 @@ export interface BroadcastOptions {
  *   or may not have landed, and it is never resent.
  * - `timeout`: no inclusion within `timeoutMs`; it may still land, and it is never resent.
  * `code` is the chain's error code ("abstractaccount 5", "evm revert", ...).
+ * `cosmosHash` is the hash of the Cosmos tx an EVM tx landed in: the explorer finds a tx only by
+ * that hash, never by the 0x one. Missing when it could not be found.
  */
 export type BroadcastOutcome =
-  | { status: "success"; lane: TxLane; hash: string; height?: number }
+  | { status: "success"; lane: TxLane; hash: string; height?: number; cosmosHash?: string }
   | { status: "reverted" | "failed" | "timeout"; lane: TxLane; hash?: string; code: string; reason: string };
 
 /** One EVM log, as eth_getLogs returns it. */
@@ -103,7 +105,13 @@ export interface ServerChain {
    */
   cosmosTx(hash: string, timeoutMs: number): Promise<IncludedCosmosTx | undefined>;
   /**
-   * One EVM tx from `from`'s coin-60 signer; waits for the receipt. Lane "evm", 0x hash. First
+   * Waits up to `timeoutMs` (0: one try) for the hash of the Cosmos tx that carried the included
+   * EVM tx `evmHash`. Resolves undefined when it is not indexed in time; throws on RPC errors.
+   */
+  cosmosHashOf(evmHash: Hex, timeoutMs: number): Promise<string | undefined>;
+  /**
+   * One EVM tx from `from`'s coin-60 signer; waits for the receipt, then for its Cosmos hash
+   * (`cosmosHash`, missing when not found in time). Lane "evm", 0x hash. First
    * opens an EVM window on that signer when the open one does not admit the tx (docs/FLOW.md);
    * a failed window tx is the outcome (lane "cosmos") and the EVM tx is then not sent.
    */

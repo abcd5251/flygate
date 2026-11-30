@@ -14,8 +14,9 @@ type TxFields = Pick<ChainTx, "ok" | "hash"> & Partial<Pick<ChainTx, "code" | "r
 export type StepResult = { broadcast: boolean; tx: ChainTx };
 
 /**
- * Builds the `ChainTx` records the Live service returns. Only a successful broadcast gets an
- * explorer link (and so the "Live tx" label); a failure carries the chain's error code (D-20).
+ * Builds the `ChainTx` records the Live service returns. Only a successful broadcast is a Live tx
+ * with an explorer link; a failure carries the chain's error code (D-20). The explorer finds a tx
+ * only by its Cosmos hash, so an EVM tx whose Cosmos hash is unknown gets no link.
  */
 export function txFactory(clock: Clock, explorer: string) {
   let seq = 0;
@@ -31,11 +32,15 @@ export function txFactory(clock: Clock, explorer: string) {
     },
     fromOutcome(kind: TxKind, text: TxText, o: BroadcastOutcome): StepResult {
       if (o.status === "success") {
-        return { broadcast: true, tx: liveTx(kind, text, { ok: true, hash: o.hash, lane: o.lane, explorerUrl: `${explorer}/tx/${o.hash}` }) };
+        const cosmosHash = o.lane === "cosmos" ? o.hash : o.cosmosHash;
+        return { broadcast: true, tx: liveTx(kind, text, { ok: true, hash: o.hash, lane: o.lane, explorerUrl: cosmosHash && explorerTxUrl(explorer, cosmosHash) }) };
       }
       return { broadcast: true, tx: liveTx(kind, text, { ok: false, hash: o.hash ?? "", lane: o.lane, code: o.code, reason: `${o.status}: ${o.reason}` }) };
     },
   };
 }
+
+/** The explorer page of a tx, by its Cosmos hash (the explorer cannot look up a 0x EVM hash). */
+export const explorerTxUrl = (explorer: string, cosmosHash: string) => `${explorer}/tx/${cosmosHash}`;
 
 export const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));

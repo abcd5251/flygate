@@ -19,6 +19,7 @@ const OTHER = `0x${"cd".repeat(32)}` as Hex;
 const AGENT = "0x2222222222222222222222222222222222222222" as Hex;
 const MERCHANT = "0x3333333333333333333333333333333333333333" as Hex;
 const DEADLINE = 1_796_000_600;
+const COSMOS_HASH = "8D1963303CEE8765BB698DF93F807C0753DA9C781EDD3ECAB976B0E340DCD8E4";
 
 function service(chain: FakeChain, e: Env = env()) {
   return createLiveService({ chain, config: readLiveConfig(e), clock: { now: () => NOW_MS } });
@@ -64,13 +65,35 @@ test("booking state: Locked after Booked, with the Booked tx and the refund dead
   const chain = await healthyChain();
   const b = booked(ID);
   chain.state.logs.push(b, released(OTHER));
+  chain.state.cosmosHashes[b.transactionHash] = COSMOS_HASH;
   const r = await stateOf(chain);
   assertOk(r);
   assert.equal(r.state, "Locked");
   assert.equal(r.booked?.hash, b.transactionHash);
-  assert.equal(r.booked?.explorerUrl, `https://explore.qore.network/tx/${b.transactionHash}`);
+  // The explorer finds a tx only by its Cosmos hash, never by the 0x EVM hash.
+  assert.equal(r.booked?.explorerUrl, `https://explore.qore.network/tx/${COSMOS_HASH}`);
   assert.equal(r.deadline, DEADLINE);
   assert.equal(chain.broadcasts().length, 0);
+});
+
+test("booking state: a tx whose Cosmos hash is unknown or unreadable has no explorer link, and the state stands", async () => {
+  const chain = await healthyChain();
+  const rel = released(ID);
+  chain.state.logs.push(booked(ID), rel);
+  const r = await stateOf(chain);
+  assertOk(r);
+  assert.equal(r.state, "Released");
+  assert.equal(r.booked?.explorerUrl, undefined);
+  assert.equal(r.released?.hash, rel.transactionHash);
+  assert.equal(r.released?.explorerUrl, undefined);
+
+  const down = await healthyChain();
+  down.state.logs.push(booked(ID));
+  down.state.fail.cosmosHashOf = new Error("429 too many requests");
+  const r2 = await stateOf(down);
+  assertOk(r2);
+  assert.equal(r2.state, "Locked");
+  assert.equal(r2.booked?.explorerUrl, undefined);
 });
 
 test("booking state: Released after Booked + Released", async () => {
