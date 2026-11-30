@@ -9,9 +9,9 @@ import { EmptyState, FlowBand } from "@/components/FlowBand";
 import { Card, cx, PrimaryButton } from "@/components/ui";
 import { rankOffers } from "@/lib/gate";
 import { CABIN_LABEL, formatDateLong, formatRange, usd } from "@/lib/mandate";
-import { DATE_STRIP, DEMO_OFFERS } from "@/lib/offers";
+import { DATE_STRIP, OFFERS } from "@/lib/offers";
 import { newBooking } from "@/lib/booking";
-import { useDemo } from "@/lib/store";
+import { useApp } from "@/lib/store";
 import type { AgentRun, FeedItem, Offer } from "@/lib/types";
 
 type Sort = "agent" | "price" | "fast";
@@ -24,11 +24,11 @@ function feed(who: FeedItem["who"], text: string, tone?: FeedItem["tone"]): Feed
 
 export default function SearchPage() {
   const router = useRouter();
-  const { state, ready, update, wait, latest } = useDemo();
+  const { state, ready, update, wait, latest } = useApp();
   const m = state.draft;
   const [sort, setSort] = useState<Sort>("agent");
   const [onlyPassed, setOnlyPassed] = useState(false);
-  const ranking = useMemo(() => rankOffers(DEMO_OFFERS, m), [m]);
+  const ranking = useMemo(() => rankOffers(OFFERS, m), [m]);
   const run: AgentRun = state.agent ?? { phase: "idle", feed: [], shownOffers: 0, checkedOffers: 0 };
   const startedRef = useRef(false);
 
@@ -43,7 +43,7 @@ export default function SearchPage() {
     update((s) => ({
       ...s,
       agent: s.agent ? { ...s.agent, phase: "handoff", countdown: undefined } : s.agent,
-      booking: newBooking(offer, s.scenario),
+      booking: newBooking(offer, "normal"),
     }));
     router.push("/checkout");
   }
@@ -65,20 +65,20 @@ export default function SearchPage() {
       if (cancelled) return;
       setRun((r) => ({ ...r, phase: "querying" }));
       push(feed("merchant", `Asking Duffel for ${m.origin.code} → ${m.destination.airports.join("/")} fares`));
-      for (let i = 1; i <= DEMO_OFFERS.length; i++) {
+      for (let i = 1; i <= OFFERS.length; i++) {
         await wait(260);
         if (cancelled) return;
         setRun((r) => ({ ...r, shownOffers: i }));
       }
-      push(feed("merchant", `Got ${DEMO_OFFERS.length} offers`));
+      push(feed("merchant", `Got ${OFFERS.length} offers`));
       await wait(500);
       if (cancelled) return;
       setRun((r) => ({ ...r, phase: "checking" }));
       push(feed("gate", "Checking each offer: fare, refund, cabin, date, route"));
-      for (let i = 1; i <= DEMO_OFFERS.length; i++) {
+      for (let i = 1; i <= OFFERS.length; i++) {
         await wait(380);
         if (cancelled) return;
-        const o = DEMO_OFFERS[i - 1];
+        const o = OFFERS[i - 1];
         const v = ranking.verdicts[o.id];
         setRun((r) => ({ ...r, checkedOffers: i }));
         if (!v.ok) push(feed("gate", `Blocked ${o.flightNo}: ${v.firstFail?.detail}`, "block"));
@@ -127,22 +127,22 @@ export default function SearchPage() {
     );
   }
 
-  const shown = DEMO_OFFERS.slice(0, run.shownOffers);
-  const checkedIds = new Set(DEMO_OFFERS.slice(0, run.checkedOffers).map((o) => o.id));
+  const shown = OFFERS.slice(0, run.shownOffers);
+  const checkedIds = new Set(OFFERS.slice(0, run.checkedOffers).map((o) => o.id));
   let list = [...shown];
   if (onlyPassed) list = list.filter((o) => !checkedIds.has(o.id) || ranking.verdicts[o.id].ok);
   if (sort === "price") list.sort((a, b) => a.priceUsd - b.priceUsd);
   if (sort === "fast") list.sort((a, b) => a.durationMin - b.durationMin);
-  if (sort === "agent" && run.checkedOffers >= DEMO_OFFERS.length) {
+  if (sort === "agent" && run.checkedOffers >= OFFERS.length) {
     const order = new Map(ranking.passed.map((o, i) => [o.id, i]));
     list.sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99));
   }
 
   const busy = ["parsing", "querying", "checking", "ranking", "countdown"].includes(run.phase);
-  const allChecked = run.checkedOffers >= DEMO_OFFERS.length;
-  const pick = DEMO_OFFERS.find((o) => o.id === run.pickId);
+  const allChecked = run.checkedOffers >= OFFERS.length;
+  const pick = OFFERS.find((o) => o.id === run.pickId);
   const ruleCounts = ["fare", "refund", "cabin", "date", "route", "direct"].map((k) => {
-    const checked = DEMO_OFFERS.slice(0, run.checkedOffers);
+    const checked = OFFERS.slice(0, run.checkedOffers);
     const pass = checked.filter((o) => ranking.verdicts[o.id].checks.find((c) => c.key === k)?.ok).length;
     return { key: k, pass, total: checked.length };
   });
@@ -169,7 +169,7 @@ export default function SearchPage() {
             <button
               type="button"
               onClick={() => setRun((r) => ({ ...r, phase: "paused", countdown: undefined }))}
-              className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-2 text-sm font-bold text-brand"
+              className="inline-flex items-center gap-1 rounded-lg bg-surface px-3 py-2 text-sm font-bold text-brand"
             >
               <Pause className="size-4" /> Pause
             </button>
@@ -254,15 +254,15 @@ export default function SearchPage() {
                 {(run.phase === "handoff" || run.phase === "idle" || run.phase === "parsing") && "Agent search"}
               </p>
               <p className="text-sm text-white/85">
-                {DEMO_OFFERS.length} offers → {allChecked ? `${ranking.passed.length} passed the gate` : "checking"}
+                {OFFERS.length} offers → {allChecked ? `${ranking.passed.length} passed the gate` : "checking"}
               </p>
             </div>
 
-            <div className="grid grid-cols-3 overflow-hidden rounded-2xl border border-line bg-white text-center">
+            <div className="grid grid-cols-3 overflow-hidden rounded-2xl border border-line bg-surface text-center">
               {(
                 [
                   ["agent", "Agent pick", pick ? usd(pick.priceUsd) : "—"],
-                  ["price", "Cheapest", usd(Math.min(...DEMO_OFFERS.map((o) => o.priceUsd)))],
+                  ["price", "Cheapest", usd(Math.min(...OFFERS.map((o) => o.priceUsd)))],
                   ["fast", "Fastest", "3h 10m"],
                 ] as const
               ).map(([key, label, sub]) => (
@@ -325,7 +325,7 @@ function SkeletonCards() {
   return (
     <div className="space-y-4" aria-hidden>
       {[0, 1, 2].map((i) => (
-        <div key={i} className="h-36 animate-pulse rounded-2xl border border-line bg-white" />
+        <div key={i} className="h-36 animate-pulse rounded-2xl border border-line bg-surface" />
       ))}
     </div>
   );

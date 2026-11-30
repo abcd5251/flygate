@@ -48,7 +48,7 @@ export function defaultMandate(): Mandate {
 }
 
 export function defaultPassenger(): PassengerInput {
-  return { surname: "CHEN", givenName: "MEI", passportNo: "312345678", nationality: "TWN" };
+  return { surname: "", givenName: "", passportNo: "", nationality: "" };
 }
 
 export const EXAMPLE_INTENT = "Taipei to Tokyo, Dec 20, economy, refundable, max $400";
@@ -198,15 +198,15 @@ export type RuleRow = {
   blocks: string;
 };
 
-/** How the user's request maps onto chain-enforced limits. */
+/** How the user's request maps onto the checks FlightEscrow.book() runs on every booking. */
 export function mandateRules(m: Mandate): RuleRow[] {
   return [
-    { key: "perTx", says: `Max ${usd(m.maxFareUsd)}`, mechanism: "Spending rule · perTxLimit", blocks: "Overpriced tickets" },
-    { key: "budget", says: `${m.maxTickets} ticket`, mechanism: "Spending rule · dailyLimit", blocks: "Buying twice" },
-    { key: "target", says: "Pay escrow only", mechanism: "Scoped window · allowedTargets", blocks: "Sending funds elsewhere" },
-    { key: "expiry", says: `Expires ${formatExpiry(m.expiresAt)}`, mechanism: "Agent key · expiryUnix", blocks: "Spending after expiry" },
-    { key: "maxTx", says: "One transaction", mechanism: "Scoped window · maxTxs", blocks: "Duplicate orders" },
-    { key: "quote", says: "Signed quotes only", mechanism: "ML-DSA-87 + pqcVerify", blocks: "Fake or edited prices" },
+    { key: "fare", says: `Max ${usd(m.maxFareUsd)}`, mechanism: "book() · FareOverCap", blocks: "Overpriced tickets" },
+    { key: "tickets", says: `${m.maxTickets} ticket${m.maxTickets === 1 ? "" : "s"}`, mechanism: "book() · TicketQuotaExhausted", blocks: "Buying twice" },
+    { key: "trip", says: `${m.origin.code} → ${m.destination.code} · ${CABIN_LABEL[m.cabin]}`, mechanism: "book() · Route / DepartDay / Cabin", blocks: "The wrong flight" },
+    { key: "escrow", says: "Pay escrow only", mechanism: "Budget held in FlightEscrow", blocks: "Sending funds elsewhere" },
+    { key: "expiry", says: `Expires ${formatExpiry(m.expiresAt)}`, mechanism: "book() · MandateExpired", blocks: "Spending after expiry" },
+    { key: "quote", says: "Signed quotes only", mechanism: "ML-DSA-87 · pqcVerify", blocks: "Fake or edited prices" },
   ];
 }
 

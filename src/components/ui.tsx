@@ -9,7 +9,7 @@ export function cx(...parts: Array<string | false | null | undefined>) {
 
 export function Card({ className, children, id }: { className?: string; children: React.ReactNode; id?: string }) {
   return (
-    <section id={id} className={cx("rounded-2xl border border-line bg-white shadow-card", className)}>
+    <section id={id} className={cx("rounded-2xl border border-line bg-surface shadow-card", className)}>
       {children}
     </section>
   );
@@ -36,15 +36,14 @@ export function Pill({ tone = "muted", children, className }: { tone?: Tone; chi
 
 /**
  * Where a value came from: real crypto computed in the browser, a live tx on diana, a live
- * read-only query (eth_call / REST), or a simulated chain transaction.
+ * read-only query (eth_call / REST).
  */
-export type SourceKind = "crypto" | "live-tx" | "live-read" | "simulated";
+export type SourceKind = "crypto" | "live-tx" | "live-read";
 
 const SOURCE_TAGS: Record<SourceKind, { tone: Tone; label: string }> = {
   crypto: { tone: "pq", label: "Real crypto" },
   "live-tx": { tone: "pass", label: "Live tx · diana" },
   "live-read": { tone: "brand", label: "Live read" },
-  simulated: { tone: "muted", label: "Simulated tx" },
 };
 
 export function SourceTag({ kind }: { kind: SourceKind }) {
@@ -124,7 +123,7 @@ export function PrimaryButton({
       onClick={onClick}
       disabled={disabled}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-base font-bold text-white transition hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:bg-muted/60",
+        "inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-base font-bold text-on-brand shadow-glow transition hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:bg-muted/60",
         className,
       )}
     >
@@ -150,7 +149,7 @@ export function GhostButton({
       onClick={onClick}
       disabled={disabled}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-xl border border-brand bg-white px-5 py-2.5 text-sm font-bold text-brand transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:border-line disabled:text-muted",
+        "inline-flex items-center justify-center gap-2 rounded-xl border border-brand bg-surface px-5 py-2.5 text-sm font-bold text-brand transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:border-line disabled:text-muted",
         className,
       )}
     >

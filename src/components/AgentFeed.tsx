@@ -7,14 +7,14 @@ import { cx, Spinner } from "./ui";
 const WHO = {
   agent: { label: "Agent", icon: Bot, color: "text-brand bg-brand-50" },
   gate: { label: "Gate", icon: ShieldCheck, color: "text-pass bg-pass-50" },
-  merchant: { label: "Merchant", icon: Store, color: "text-[#0e9384] bg-[#e6f6f4]" },
+  merchant: { label: "Merchant", icon: Store, color: "text-cyan bg-cyan/10" },
   chain: { label: "Chain", icon: Link2, color: "text-pq bg-pq-50" },
 } as const;
 
 /** Live log of what the agent is doing; makes "AI ranks, code decides" visible. */
 export function AgentFeed({ items, busy, title = "Agent activity" }: { items: FeedItem[]; busy: boolean; title?: string }) {
   return (
-    <div className="rounded-2xl border border-line bg-white shadow-card">
+    <div className="rounded-2xl border border-line bg-surface shadow-card">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <p className="inline-flex items-center gap-2 font-bold text-ink">
           <span className="relative flex size-2.5">

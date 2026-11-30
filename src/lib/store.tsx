@@ -1,27 +1,13 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { sleep } from "./chain";
+import { sleep, type LiveSession } from "./chain";
 import { defaultMandate, defaultPassenger } from "./mandate";
-import type {
-  AgentRun,
-  AttackKey,
-  AttackState,
-  Booking,
-  ChainTx,
-  DemoMode,
-  EncryptedPassenger,
-  Mandate,
-  PassengerInput,
-  Scenario,
-  SignedMandate,
-} from "./types";
+import type { AgentRun, Booking, ChainTx, EncryptedPassenger, Mandate, PassengerInput, SignedMandate } from "./types";
 
-export type DemoState = {
-  /** Simulated or Live (diana) on-chain steps. Defaults to simulated; Reset demo keeps it. */
-  mode: DemoMode;
-  scenario: Scenario;
-  speed: 1 | 2;
+export type AppState = {
+  /** The qor1 account of the connected QoreX wallet. Starting a new trip keeps it. */
+  wallet?: string;
   draft: Mandate;
   intentText: string;
   passengerInput: PassengerInput;
@@ -32,70 +18,45 @@ export type DemoState = {
   spentUsd: number;
   refundedUsd: number;
   revoked: boolean;
-  attacks: Record<AttackKey, AttackState>;
   txs: ChainTx[];
 };
 
-const STORAGE_KEY = "flygate-demo-v1";
+/** v2: Live only. Sessions saved by the Simulated-mode build (v1) are not restored. */
+const STORAGE_KEY = "flygate-v2";
 
-const IDLE_ATTACKS: Record<AttackKey, AttackState> = {
-  overspend: "idle",
-  drain: "idle",
-  replay: "idle",
-  expired: "idle",
-  qday: "idle",
-  revoked: "idle",
-};
-
-function initialState(): DemoState {
+function initialState(): AppState {
   return {
-    mode: "simulated",
-    scenario: "normal",
-    speed: 1,
     draft: defaultMandate(),
     intentText: "",
     passengerInput: defaultPassenger(),
     spentUsd: 0,
     refundedUsd: 0,
     revoked: false,
-    attacks: { ...IDLE_ATTACKS },
     txs: [],
   };
 }
 
-/**
- * Fills defaults for fields older saved sessions lack: top-level fields from `initialState()`,
- * and `source` on chain txs and `mode` on the signed mandate (everything saved before Live mode
- * existed was simulated).
- */
-function restoreState(saved: Partial<DemoState>): DemoState {
+/** Fills defaults for fields an older saved session of this version lacks. */
+function restoreState(saved: Partial<AppState>): AppState {
   const base = { ...initialState(), ...saved };
-  return {
-    ...base,
-    signed: base.signed ? { ...base.signed, mode: base.signed.mode ?? "simulated" } : undefined,
-    txs: (Array.isArray(base.txs) ? base.txs : []).map((t) => ({ ...t, source: t.source ?? "simulated" })),
-  };
+  return { ...base, signed: base.signed?.live ? base.signed : undefined, txs: Array.isArray(base.txs) ? base.txs : [] };
 }
 
 type Ctx = {
-  state: DemoState;
+  state: AppState;
   ready: boolean;
-  update: (fn: (s: DemoState) => DemoState) => void;
-  latest: () => DemoState;
+  update: (fn: (s: AppState) => AppState) => void;
+  latest: () => AppState;
   wait: (ms: number) => Promise<void>;
   addTx: (tx: ChainTx) => void;
   reset: () => void;
-  /** True while a signing window (WalletModal) is open. Not persisted. */
-  signing: boolean;
-  setSigning: (open: boolean) => void;
 };
 
-const DemoContext = createContext<Ctx | null>(null);
+const AppContext = createContext<Ctx | null>(null);
 
-export function DemoProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<DemoState>(initialState);
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [state, setState] = useState<AppState>(initialState);
   const [ready, setReady] = useState(false);
-  const [signing, setSigning] = useState(false);
   const ref = useRef(state);
 
   useEffect(() => {
@@ -103,10 +64,10 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   }, [state]);
 
   useEffect(() => {
-    let restored: DemoState | undefined;
+    let restored: AppState | undefined;
     try {
       const raw = sessionStorage.getItem(STORAGE_KEY);
-      if (raw) restored = restoreState(JSON.parse(raw) as Partial<DemoState>);
+      if (raw) restored = restoreState(JSON.parse(raw) as Partial<AppState>);
     } catch {
       restored = undefined;
     }
@@ -124,36 +85,42 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
-      /* storage can be unavailable; the demo still works in memory */
+      /* storage can be unavailable; the session still works in memory */
     }
   }, [state, ready]);
 
   // Apply updates to the ref synchronously so async runners that call latest()
   // right after update() see the new state, not the last rendered one.
-  const update = useCallback((fn: (s: DemoState) => DemoState) => {
+  const update = useCallback((fn: (s: AppState) => AppState) => {
     const next = fn(ref.current);
     ref.current = next;
     setState(next);
   }, []);
 
   const latest = useCallback(() => ref.current, []);
-  const wait = useCallback((ms: number) => sleep(ms / ref.current.speed), []);
+  const wait = useCallback((ms: number) => sleep(ms), []);
   const addTx = useCallback((tx: ChainTx) => update((s) => ({ ...s, txs: [tx, ...s.txs].slice(0, 40) })), [update]);
   const reset = useCallback(() => {
-    const fresh = { ...initialState(), mode: ref.current.mode };
+    const fresh = { ...initialState(), wallet: ref.current.wallet };
     ref.current = fresh;
     setState(fresh);
   }, []);
 
   const value = useMemo(
-    () => ({ state, ready, update, latest, wait, addTx, reset, signing, setSigning }),
-    [state, ready, update, latest, wait, addTx, reset, signing],
+    () => ({ state, ready, update, latest, wait, addTx, reset }),
+    [state, ready, update, latest, wait, addTx, reset],
   );
-  return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
-export function useDemo() {
-  const ctx = useContext(DemoContext);
-  if (!ctx) throw new Error("useDemo must be used inside DemoProvider");
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error("useApp must be used inside AppProvider");
   return ctx;
+}
+
+/** Live: the owner session the current mandate was signed with, for checkout requests. */
+export function liveSession(s: AppState): LiveSession | undefined {
+  const live = s.signed?.live;
+  return live ? { owner: live.owner, sessionKey: live.sessionKey } : undefined;
 }

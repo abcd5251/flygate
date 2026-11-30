@@ -5,7 +5,7 @@ import type { Offer } from "./types";
  * fictional. In the real build these come from Duffel test mode, where the
  * bookable carrier is Duffel Airways (IATA "ZZ").
  */
-export const DEMO_OFFERS: Offer[] = [
+export const OFFERS: Offer[] = [
   {
     id: "off_zz101",
     carrier: "Duffel Airways",
