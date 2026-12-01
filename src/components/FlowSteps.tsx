@@ -3,8 +3,8 @@ import { cx } from "./ui";
 
 const STEPS = [
   { key: "trip", label: "Trip" },
-  { key: "sign", label: "Sign" },
-  { key: "search", label: "Agent search" },
+  { key: "hold", label: "Agent holds" },
+  { key: "sign", label: "Approve" },
   { key: "gate", label: "Gate check" },
   { key: "ticket", label: "Ticket" },
 ];

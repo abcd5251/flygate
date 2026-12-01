@@ -22,7 +22,7 @@ export default function TicketPage() {
     return (
       <>
         <FlowBand current={4} title="E-ticket" />
-        <EmptyState title="No ticket yet" body="Your ticket and its proofs show up here after the gate check." href={state.signed ? "/search" : "/"} cta={state.signed ? "Back to search" : "Set up a trip"} />
+        <EmptyState title="No ticket yet" body="Your ticket and its proofs show up here after the gate check." href={state.booking ? "/checkout" : "/"} cta={state.booking ? "Back to checkout" : "Start a trip"} />
       </>
     );
   }

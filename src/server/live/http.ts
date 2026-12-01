@@ -12,7 +12,7 @@ export function notFound(): Response {
   return new Response("Not Found", { status: 404 });
 }
 
-const NO_STORE = { "cache-control": "no-store" };
+export const NO_STORE = { "cache-control": "no-store" };
 
 /** GET /api/live/status. `getService` is only called when Live is enabled. */
 export async function handleLiveStatus(env: Env, getService: () => LiveService): Promise<Response> {
@@ -20,7 +20,7 @@ export async function handleLiveStatus(env: Env, getService: () => LiveService):
   return Response.json(await getService().status(), { headers: NO_STORE });
 }
 
-async function readBody(request: Request): Promise<Record<string, unknown> | Response> {
+export async function readBody(request: Request): Promise<Record<string, unknown> | Response> {
   let body: unknown;
   try {
     body = await request.json();
@@ -32,16 +32,16 @@ async function readBody(request: Request): Promise<Record<string, unknown> | Res
 }
 
 /**
- * POST /api/live/checkout with `{ step, offerId?, mandate?, bookingId?, pnr?, owner?, sessionKey? }`:
+ * POST /api/live/checkout with `{ step, offerId?, orderId?, mandate?, bookingId?, pnr?, owner?, sessionKey? }`:
  * one /checkout step. Only those structured fields are read (D-08). 400 for malformed input.
  */
 export async function handleLiveCheckout(env: Env, getService: () => LiveService, request: Request): Promise<Response> {
   if (!liveEnabled(env)) return notFound();
   const body = await readBody(request);
   if (body instanceof Response) return body;
-  const { step, offerId, mandate, bookingId, pnr, owner, sessionKey } = body;
+  const { step, offerId, orderId, mandate, bookingId, pnr, owner, sessionKey } = body;
   try {
-    return Response.json(await getService().checkout({ step, offerId, mandate, bookingId, pnr, owner, sessionKey }), { headers: NO_STORE });
+    return Response.json(await getService().checkout({ step, offerId, orderId, mandate, bookingId, pnr, owner, sessionKey }), { headers: NO_STORE });
   } catch (err) {
     if (err instanceof BadRequest) return Response.json({ error: err.message }, { status: 400, headers: NO_STORE });
     throw err;
@@ -60,24 +60,6 @@ export async function handleLiveMandate(env: Env, getService: () => LiveService,
   const { action, mandate, owner, controlHash, txHash } = body;
   try {
     return Response.json(await getService().mandate({ action, mandate, owner, controlHash, txHash }), { headers: NO_STORE });
-  } catch (err) {
-    if (err instanceof BadRequest) return Response.json({ error: err.message }, { status: 400, headers: NO_STORE });
-    throw err;
-  }
-}
-
-/**
- * POST /api/live/offers with `{ mandate, owner, sessionKey }`: the agent's Duffel search under the
- * owner's on-chain mandate (#33). The server derives the query from the mandate. 400 for malformed
- * input.
- */
-export async function handleLiveOffers(env: Env, getService: () => LiveService, request: Request): Promise<Response> {
-  if (!liveEnabled(env)) return notFound();
-  const body = await readBody(request);
-  if (body instanceof Response) return body;
-  const { mandate, owner, sessionKey } = body;
-  try {
-    return Response.json(await getService().searchOffers({ mandate, owner, sessionKey }), { headers: NO_STORE });
   } catch (err) {
     if (err instanceof BadRequest) return Response.json({ error: err.message }, { status: 400, headers: NO_STORE });
     throw err;

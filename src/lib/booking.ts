@@ -6,8 +6,8 @@ export const STEP_META: Record<BookingStepKey, { title: string; actor: "merchant
   verify: { title: "Contract verifies the signature", actor: "chain", msg: "pqcVerify 0x…0a01" },
   rules: { title: "Gate checks your mandate", actor: "gate" },
   lock: { title: "Your budget pays into escrow", actor: "agent", msg: "FlyGate agent → FlightEscrow.book()" },
-  order: { title: "Merchant books with Duffel", actor: "merchant", msg: "POST /air/orders" },
-  ticket: { title: "Airline issues the ticket", actor: "merchant" },
+  order: { title: "Merchant pays the held order", actor: "merchant", msg: "Duffel POST /air/payments" },
+  ticket: { title: "Airline issues the ticket", actor: "merchant", msg: "Duffel booking reference" },
   proof: { title: "Contract verifies the ticket proof", actor: "chain", msg: "FlightEscrow.confirmTicket()" },
   release: { title: "Escrow pays the merchant", actor: "chain", msg: "Released · FlightEscrow.confirmTicket()" },
 };
@@ -25,9 +25,10 @@ export function heldInEscrow(b: Booking | undefined): b is Booking {
   return done("lock") && !done("proof");
 }
 
-export function newBooking(offer: Offer): Booking {
+export function newBooking(offer: Offer, orderId?: string): Booking {
   return {
     offerId: offer.id,
+    ...(orderId ? { orderId } : {}),
     offer,
     priceUsd: offer.priceUsd,
     status: "running",

@@ -3,34 +3,39 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { sleep, type LiveSession } from "./chain";
 import { defaultMandate, defaultPassenger } from "./mandate";
-import type { AgentRun, Booking, ChainTx, EncryptedPassenger, Mandate, OfferSearch, PassengerInput, SignedMandate } from "./types";
+import type { Booking, ChainTx, EncryptedPassenger, HeldFlight, Mandate, PassengerInput, SignedMandate } from "./types";
 
-/** The agent's Duffel search for one signed mandate; reloads reuse it instead of searching again. */
-export type StoredSearch = Extract<OfferSearch, { ok: true }> & { mandateHash: string };
+/** The trip the owner approved from the review link: its held flight and the token that showed it. */
+export type ApprovedTrip = { id: string; token: string; held: HeldFlight };
 
 export type AppState = {
   /** The qor1 account of the connected QoreX wallet. Starting a new trip keeps it. */
   wallet?: string;
+  /** The trip request on the home page. Once a trip is approved, the held flight's narrowed mandate. */
   draft: Mandate;
   intentText: string;
+  email: string;
+  /** The trip the agent is working on in the background (ADR-0005). */
+  tripId?: string;
+  /** The held flight the owner is approving on /mandate and paying on /checkout. */
+  trip?: ApprovedTrip;
   passengerInput: PassengerInput;
   signed?: SignedMandate;
   passenger?: EncryptedPassenger;
-  agent?: AgentRun;
-  search?: StoredSearch;
   booking?: Booking;
   spentUsd: number;
   revoked: boolean;
   txs: ChainTx[];
 };
 
-/** v3: offers from Duffel (#33). Sessions saved with the demo inventory (v2) are not restored. */
-const STORAGE_KEY = "flygate-v3";
+/** v4: trips the agent holds in the background (ADR-0005). Earlier sessions are not restored. */
+const STORAGE_KEY = "flygate-v4";
 
 function initialState(): AppState {
   return {
     draft: defaultMandate(),
     intentText: "",
+    email: "",
     passengerInput: defaultPassenger(),
     spentUsd: 0,
     revoked: false,
@@ -103,7 +108,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const wait = useCallback((ms: number) => sleep(ms), []);
   const addTx = useCallback((tx: ChainTx) => update((s) => ({ ...s, txs: [tx, ...s.txs].slice(0, 40) })), [update]);
   const reset = useCallback(() => {
-    const fresh = { ...initialState(), wallet: ref.current.wallet };
+    const fresh = { ...initialState(), wallet: ref.current.wallet, email: ref.current.email };
     ref.current = fresh;
     setState(fresh);
   }, []);

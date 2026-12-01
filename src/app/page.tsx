@@ -3,13 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeftRight, ArrowRight, CalendarDays, KeyRound, ShieldCheck, Sparkles, Ticket, User } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, CalendarDays, KeyRound, Lock, Mail, ShieldCheck, Sparkles, Ticket, User } from "lucide-react";
 import { DepartureBoard } from "@/components/DepartureBoard";
 import { Card, GhostButton, Pill, PrimaryButton } from "@/components/ui";
-import { CABIN_LABEL, EXAMPLE_INTENT, formatDateLong, formatExpiry, mandateRules, parseIntent, PLACES, usd } from "@/lib/mandate";
+import { CABIN_LABEL, EXAMPLE_INTENT, formatDateLong, mandateRules, parseIntent, PLACES } from "@/lib/mandate";
 import { heldInEscrow } from "@/lib/booking";
+import { sealPassenger } from "@/lib/pq";
 import { useApp } from "@/lib/store";
-import type { Cabin, Mandate } from "@/lib/types";
+import { merchantKemKey, startTrip } from "@/lib/trips";
+import type { Cabin, Mandate, PassengerInput } from "@/lib/types";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 
 function dayBefore(iso: string) {
@@ -20,11 +24,54 @@ function dayBefore(iso: string) {
 
 export default function HomePage() {
   const router = useRouter();
-  const { state, update, reset } = useApp();
+  const { state, update } = useApp();
   const m = state.draft;
+  const p = state.passengerInput;
   const [chips, setChips] = useState<string[]>([]);
-  const locked = Boolean(state.signed);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  // A booking whose QOR FlightEscrow still holds must settle before a new trip starts.
+  const locked = heldInEscrow(state.booking) || starting;
   const rules = mandateRules(m);
+  const ready = EMAIL_RE.test(state.email.trim()) && [p.surname, p.givenName, p.bornOn, p.gender, p.phone, p.passportNo, p.nationality].every((v) => v.trim().length > 0);
+
+  function setPassenger(patch: Partial<PassengerInput>) {
+    update((s) => ({ ...s, passengerInput: { ...s.passengerInput, ...patch } }));
+  }
+
+  /**
+   * Seal the traveler to the merchant's ML-KEM-1024 key and start the agent. Nothing is signed
+   * or paid: the agent searches and holds a seat in the background, then emails a review link.
+   */
+  async function start() {
+    setError(undefined);
+    setStarting(true);
+    try {
+      const key = await merchantKemKey();
+      if (!key.ok) throw new Error(key.reason);
+      const s = await sealPassenger(state.passengerInput, key.publicKey);
+      const r = await startTrip({ mandate: { ...m, maxTickets: 1, passengers: 1 }, email: state.email.trim(), passenger: s.sealed });
+      if (!r.ok) throw new Error(r.reason);
+      update((st) => ({
+        ...st,
+        tripId: r.id,
+        trip: undefined,
+        signed: undefined,
+        booking: st.booking && heldInEscrow(st.booking) ? st.booking : undefined,
+        passenger: {
+          displayName: `${st.passengerInput.surname.toUpperCase()} / ${st.passengerInput.givenName.toUpperCase()}`,
+          passportMasked: `${st.passengerInput.passportNo.slice(0, 2)}•••••${st.passengerInput.passportNo.slice(-2)}`,
+          kemCiphertextBytes: s.kemCiphertextBytes,
+          aesCiphertextBytes: s.aesCiphertextBytes,
+          preview: s.preview,
+        },
+      }));
+      router.push(`/trip/${r.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setStarting(false);
+    }
+  }
 
   function patch(p: Partial<Mandate>) {
     update((s) => ({ ...s, draft: { ...s.draft, ...p } }));
@@ -53,12 +100,13 @@ export default function HomePage() {
             <span className="text-signal">It can&apos;t overspend.</span>
           </h1>
           <p className="relative mx-auto mt-5 max-w-2xl text-base text-pretty text-ink-2 md:text-lg">
-            Sign the rules once in your own wallet. The agent hunts fares, but every dollar passes a gate on-chain that no
-            model, prompt, or stolen key can talk its way past.
+            Tell the agent your trip. It hunts fares in the background and holds a seat for free. You approve the exact
+            flight by email and one wallet signature; nothing is spent before that, and never more than you approved.
           </p>
           <ul className="relative mx-auto mt-6 flex max-w-3xl flex-wrap items-center justify-center gap-2 text-sm">
             {[
-              { icon: KeyRound, text: "Stolen key? Still capped" },
+              { icon: Mail, text: "Approve by email" },
+              { icon: KeyRound, text: "Pay only what you sign" },
               { icon: Ticket, text: "Pay only when ticketed" },
               { icon: ShieldCheck, text: "Quantum-safe signatures" },
             ].map(({ icon: Icon, text }) => (
@@ -187,7 +235,7 @@ export default function HomePage() {
               </Field>
             </div>
 
-            <div className="grid gap-3 rounded-2xl border border-brand-100 bg-brand-50/60 p-4 sm:grid-cols-2 xl:grid-cols-[auto_1fr_1fr_1fr] xl:items-center">
+            <div className="grid gap-3 rounded-2xl border border-brand-100 bg-brand-50/60 p-4 sm:grid-cols-2 xl:grid-cols-[auto_1fr_1fr_1.2fr] xl:items-center">
               <p className="inline-flex items-center gap-2 text-sm font-bold whitespace-nowrap text-brand">
                 <ShieldCheck className="size-5" /> Gate rules
               </p>
@@ -210,36 +258,59 @@ export default function HomePage() {
                 <input type="checkbox" className="size-5 accent-brand" disabled={locked} checked={m.refundableOnly} onChange={(e) => patch({ refundableOnly: e.target.checked })} />
               </label>
               <div className="rounded-xl border border-line bg-surface px-3 py-2">
-                <p className="text-xs text-muted">Mandate expires</p>
-                <p className="tabular font-bold text-ink">{formatExpiry(m.expiresAt)}</p>
+                <p className="text-xs text-muted">Payment</p>
+                <p className="font-bold text-ink">Nothing until you approve</p>
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-line p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="inline-flex items-center gap-2 text-sm font-bold text-ink">
+                  <User className="size-4 text-brand" /> Traveler and email
+                </p>
+                <span className="inline-flex items-center gap-1.5 text-xs text-pq">
+                  <Lock className="size-3.5" /> Sealed to the merchant with ML-KEM-1024. The agent never sees it.
+                </span>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                <TextField label="Email for the review link" type="email" placeholder="you@gmail.com" value={state.email} disabled={locked} onChange={(v) => update((s) => ({ ...s, email: v }))} wide />
+                <TextField label="Surname" placeholder="As in passport" value={p.surname} disabled={locked} onChange={(v) => setPassenger({ surname: v.toUpperCase() })} />
+                <TextField label="Given name" placeholder="As in passport" value={p.givenName} disabled={locked} onChange={(v) => setPassenger({ givenName: v.toUpperCase() })} />
+                <TextField label="Date of birth" type="date" value={p.bornOn} disabled={locked} onChange={(v) => setPassenger({ bornOn: v })} />
+                <label className="block min-w-0 rounded-xl border border-line px-4 py-2 focus-within:border-brand">
+                  <span className="block text-xs text-muted">Gender (as in passport)</span>
+                  <select value={p.gender} disabled={locked} onChange={(e) => setPassenger({ gender: e.target.value as PassengerInput["gender"] })} className="w-full bg-transparent font-bold text-ink outline-none">
+                    <option value="">Choose</option>
+                    <option value="f">Female</option>
+                    <option value="m">Male</option>
+                  </select>
+                </label>
+                <TextField label="Phone" type="tel" placeholder="+886912345678" value={p.phone} disabled={locked} onChange={(v) => setPassenger({ phone: v })} />
+                <TextField label="Passport no." placeholder="e.g. 312345678" value={p.passportNo} disabled={locked} onChange={(v) => setPassenger({ passportNo: v })} />
+                <TextField label="Nationality" placeholder="e.g. TWN" value={p.nationality} disabled={locked} onChange={(v) => setPassenger({ nationality: v.toUpperCase() })} />
               </div>
             </div>
 
             <div className="flex flex-col items-stretch justify-between gap-4 md:flex-row md:items-center">
               <p className="text-sm text-ink-2">
-                {locked && heldInEscrow(state.booking) ? (
+                {heldInEscrow(state.booking) ? (
                   <>
-                    Your mandate is signed and a booking still holds QOR in escrow.{" "}
+                    A booking still holds QOR in escrow.{" "}
                     <Link href="/checkout" className="font-bold text-brand hover:underline">
                       Finish it on Checkout
                     </Link>{" "}
                     before starting a new trip.
                   </>
-                ) : locked ? (
-                  <>
-                    Your mandate is signed.{" "}
-                    <button type="button" onClick={reset} className="font-bold text-brand hover:underline">
-                      Start a new trip
-                    </button>
-                  </>
+                ) : error ? (
+                  <span className="text-block">{error}</span>
                 ) : (
                   <>
-                    These become <b className="text-ink">{rules.length} on-chain rules</b> the AI can&apos;t change.
+                    The agent holds a seat for free and emails you. Approving it turns these into <b className="text-ink">{rules.length} on-chain rules</b> for that one flight.
                   </>
                 )}
               </p>
-              <PrimaryButton onClick={() => router.push("/mandate")} className="px-10 py-4 text-lg">
-                {locked ? "View mandate" : "Create mandate"} <ArrowRight className="size-5" />
+              <PrimaryButton onClick={start} disabled={locked || !ready} className="px-10 py-4 text-lg">
+                {starting ? "Starting the agent…" : "Start agent"} <ArrowRight className="size-5" />
               </PrimaryButton>
             </div>
           </div>
@@ -254,22 +325,21 @@ export default function HomePage() {
           </div>
         </Card>
 
-        {state.signed && (
+        {state.tripId && (
           <Card className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 p-5">
             <div className="flex items-center gap-4">
               <span className="grid size-12 place-items-center rounded-xl bg-brand-50 text-brand">
-                <ShieldCheck className="size-6" />
+                <Sparkles className="size-6" />
               </span>
               <div>
-                <p className="font-bold text-ink">
-                  Active mandate: {m.origin.city} → {m.destination.city}
-                </p>
-                <p className="text-sm text-muted">
-                  Cap {usd(m.maxFareUsd)} · expires {formatExpiry(m.expiresAt)}
-                </p>
+                <p className="font-bold text-ink">Your last trip</p>
+                <p className="text-sm text-muted">See what the agent found, or open the link in its email.</p>
               </div>
             </div>
-            <Link href={state.booking ? (state.booking.status === "succeeded" ? "/ticket" : "/checkout") : "/search"} className="font-bold text-brand hover:underline">
+            <Link
+              href={state.booking ? (state.booking.status === "succeeded" ? "/ticket" : "/checkout") : state.trip ? `/trip/${state.trip.id}?t=${encodeURIComponent(state.trip.token)}` : `/trip/${state.tripId}`}
+              className="font-bold text-brand hover:underline"
+            >
               Continue →
             </Link>
           </Card>
@@ -278,6 +348,22 @@ export default function HomePage() {
         <HowItWorks />
       </main>
     </div>
+  );
+}
+
+function TextField({ label, value, onChange, placeholder, type = "text", disabled, wide }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string; disabled?: boolean; wide?: boolean }) {
+  return (
+    <label className={`block min-w-0 rounded-xl border border-line px-4 py-2 focus-within:border-brand ${wide ? "sm:col-span-2 xl:col-span-1" : ""}`}>
+      <span className="block text-xs text-muted">{label}</span>
+      <input
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full bg-transparent font-bold text-ink outline-none placeholder:font-normal placeholder:text-muted"
+      />
+    </label>
   );
 }
 
@@ -316,14 +402,14 @@ function HeroDecor() {
 
 function HowItWorks() {
   const steps = [
-    { title: "You sign once", body: "Set the trip and a price cap. The rules go on-chain.", icon: ShieldCheck },
-    { title: "The agent books", body: "AI picks the best flight. The gate blocks anything outside your rules.", icon: Sparkles },
-    { title: "Pay on ticket", body: "Money waits in escrow until the ticket is issued. No ticket, auto refund.", icon: Ticket },
+    { title: "The agent holds a seat", body: "It searches in the background, the gate blocks anything outside your rules, and it holds the best flight for free.", icon: Sparkles },
+    { title: "You approve by email", body: "Open the link, check the flight, and sign once in QoreX: exactly this flight, at most this price.", icon: Mail },
+    { title: "Pay on ticket", body: "Money waits in escrow until the ticket is issued. If the airline can't ticket it, it comes straight back.", icon: Ticket },
   ];
   return (
     <section id="how" className="mx-auto max-w-5xl scroll-mt-28">
       <p className="mb-2 font-mono text-xs tracking-[0.2em] text-brand uppercase">{"// How it works"}</p>
-      <h2 className="mb-6 text-3xl font-bold tracking-tight text-ink md:text-4xl">Three steps. One signature. Zero trust in the AI.</h2>
+      <h2 className="mb-6 text-3xl font-bold tracking-tight text-ink md:text-4xl">Three steps. One signature. Nothing spent until you approve.</h2>
       <ol className="grid gap-4 md:grid-cols-3">
         {steps.map((s, i) => {
           const Icon = s.icon;

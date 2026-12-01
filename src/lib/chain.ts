@@ -1,4 +1,4 @@
-import type { ChainTx, LiveAddresses, Mandate, OfferSearch, TxSource } from "./types";
+import type { ChainTx, LiveAddresses, Mandate, TxSource } from "./types";
 
 /**
  * Browser-safe QoreChain (diana testnet) layer: constants, `shortAddr`
@@ -50,7 +50,8 @@ export type LiveSession = { owner: string; sessionKey: string };
 
 /** `bookingId` is the on-chain id fixed by the Live quote. */
 export type BookingChainInput = { offerId: string; amountUsd: number; bookingId?: string; session?: LiveSession };
-export type QuoteInput = { offerId: string; mandate: Mandate; mandateHash?: string; session?: LiveSession };
+/** `orderId`: the Duffel order the agent held (ADR-0005); the merchant quotes it at its latest price. */
+export type QuoteInput = { offerId: string; orderId?: string; mandate: Mandate; mandateHash?: string; session?: LiveSession };
 
 /** One message for the owner's wallet: type URL and protobuf bytes in base64 (QoreX signAndBroadcast). */
 export type WalletMessage = { typeUrl: string; value: string };
@@ -109,6 +110,14 @@ export type CheckoutQuote =
   | { ok: true; quoteId: string; bookingId?: string; priceUsd: number; priceQor?: string; sigBytes: number; sigPreview: string; source: TxSource }
   | { ok: false; code: string; reason: string };
 
+/**
+ * The merchant paid the held Duffel order of a locked booking (ADR-0005), or why not. When it
+ * could not pay after book(), `refund` is the cancel() that returned the price to the budget.
+ */
+export type OrderResult =
+  | { ok: true; orderId: string; bookingReference: string; amount: string }
+  | { ok: false; code: string; reason: string; refund?: ChainTx };
+
 /** The quote signature check: pqcVerify via eth_call on diana (Live read). */
 export type QuoteCheck = { ok: boolean; detail: string; source: TxSource; readResult?: string; code?: string };
 
@@ -162,6 +171,8 @@ export interface ChainPort {
   /** pqcVerify on the signature of quote `quoteId`. */
   verifyQuote(input: QuoteInput & { quoteId?: string }): Promise<QuoteCheck>;
   lockFunds(input: BookingChainInput): Promise<ChainTx>;
+  /** The merchant pays the held Duffel order once the price is locked; else cancel() refunds it. */
+  payOrder(input: { bookingId?: string; session?: LiveSession }): Promise<OrderResult>;
   /** The merchant signs the TicketProof and confirmTicket() pays out (`release`, same tx). */
   confirmTicket(input: TicketInput): Promise<TicketProofResult>;
   /** Where a booking stands on-chain (read from diana). */
@@ -211,14 +222,17 @@ async function postLive<T>(path: string, body: unknown, failed: (reason: string,
  * (D-08).
  */
 export const liveChain: ChainPort = {
-  async signQuote({ offerId, mandate, session }) {
-    return postLive<CheckoutQuote>("/api/live/checkout", { step: "quote", offerId, mandate, ...session }, (reason, code) => ({ ok: false, code, reason }));
+  async signQuote({ offerId, orderId, mandate, session }) {
+    return postLive<CheckoutQuote>("/api/live/checkout", { step: "quote", ...(orderId ? { orderId } : { offerId }), mandate, ...session }, (reason, code) => ({ ok: false, code, reason }));
   },
   async verifyQuote({ quoteId }) {
     return postLive<QuoteCheck>("/api/live/checkout", { step: "verify", bookingId: quoteId }, (reason, code) => ({ ok: false, detail: reason, code, source: "live" }));
   },
   async lockFunds({ bookingId, session }) {
     return postLive("/api/live/checkout", { step: "lock", bookingId, sessionKey: session?.sessionKey }, liveFailure);
+  },
+  async payOrder({ bookingId, session }) {
+    return postLive<OrderResult>("/api/live/checkout", { step: "order", bookingId, sessionKey: session?.sessionKey }, (reason, code) => ({ ok: false, code, reason }));
   },
   async confirmTicket({ bookingId, pnr, session }) {
     return postLive<TicketProofResult>("/api/live/checkout", { step: "proof", bookingId, pnr, sessionKey: session?.sessionKey }, (reason, code) => ({
@@ -265,11 +279,3 @@ export const liveOwner = {
   },
 };
 
-
-/**
- * The agent's flight search: FlyGate's server asks Duffel (test mode) for what the owner's
- * on-chain mandate allows (#33, ADR-0004). Sends only the mandate and the owner's session.
- */
-export function searchOffers(mandate: Mandate, session: LiveSession): Promise<OfferSearch> {
-  return postLive<OfferSearch>("/api/live/offers", { mandate, ...session }, (reason, code) => ({ ok: false, code, reason }));
-}

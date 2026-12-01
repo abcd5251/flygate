@@ -24,12 +24,24 @@ export type Mandate = {
   expiresAt: string; // ISO with offset
 };
 
+/** The traveler as the owner types it. Sealed to the merchant's ML-KEM-1024 key before it leaves the page. */
 export type PassengerInput = {
   surname: string;
   givenName: string;
   passportNo: string;
   nationality: string;
+  /** YYYY-MM-DD; Duffel needs it to hold a seat. */
+  bornOn: string;
+  gender: "" | "m" | "f";
+  /** E.164, e.g. +886912345678; Duffel needs it to hold a seat. */
+  phone: string;
 };
+
+/**
+ * Passenger data sealed in the browser to the merchant's ML-KEM-1024 key (base64): the KEM
+ * ciphertext, then AES-256-GCM under the shared secret. Only the merchant's server opens it.
+ */
+export type SealedPassenger = { kem: string; iv: string; data: string };
 
 export type EncryptedPassenger = {
   displayName: string;
@@ -66,6 +78,11 @@ export type Offer = {
   expiresAt?: string;
   /** Duffel Airways (ZZ), Duffel's own test airline. */
   testAirline?: boolean;
+  /**
+   * Set when Duffel lets FlyGate hold this offer without paying (ADR-0005): pay by `payBy` (ISO);
+   * the price is guaranteed until `priceGuaranteedUntil`, or not at all when it is missing.
+   */
+  hold?: { payBy: string; priceGuaranteedUntil?: string };
 };
 
 /** One day of the agent's Duffel search. `lowestUsd` is before gate checks; `skipped` is past the 7-day cap. */
@@ -83,6 +100,45 @@ export type OfferSearch =
       expiresAt: number;
     }
   | { ok: false; code: string; reason: string; days?: SearchDay[] };
+
+/** Where a trip stands (ADR-0005). The agent searches and holds in the background. */
+export type TripStatus = "searching" | "holding" | "held" | "no_match" | "failed" | "expired" | "paid";
+
+/** The flight the agent held for a trip, and the narrowed mandate that pays for exactly it. */
+export type HeldFlight = {
+  offer: Offer;
+  /** The Duffel hold order; the merchant pays it after book() locks the price. */
+  orderId: string;
+  /** When the hold lapses unpaid (ISO). */
+  payBy: string;
+  /** Until when Duffel guarantees the price (ISO); missing: the price may move before payment. */
+  priceGuaranteedUntil?: string;
+  /** One ticket, this flight's day, route, cabin and refund rule, capped at its price. */
+  mandate: Mandate;
+  passengerName: string;
+};
+
+/**
+ * A trip as the browser sees it (GET /api/trips/[id]). The held flight is only shown with the
+ * review link's token, which only the owner's email carries.
+ */
+export type TripView = {
+  id: string;
+  status: TripStatus;
+  createdAt: number;
+  request: Mandate;
+  feed: FeedItem[];
+  /** "a•••@gmail.com" */
+  emailMasked: string;
+  mail?: { sent: boolean; reason?: string };
+  held?: HeldFlight;
+  /** True when a valid token was presented. */
+  authorized: boolean;
+  bookingReference?: string;
+  error?: string;
+  /** Only when the server can't send email (no RESEND_API_KEY): the review link, so the demo can go on. */
+  reviewUrl?: string;
+};
 
 export type RuleKey = "fare" | "refund" | "cabin" | "date" | "route" | "direct";
 
@@ -189,6 +245,8 @@ export type Booking = {
   priceQor?: string;
   /** Live: the chain shows this booking Refunded, so its QOR and ticket are back in the mandate. */
   refunded?: boolean;
+  /** The held Duffel order this booking pays (ADR-0005). */
+  orderId?: string;
 };
 
 export type FeedItem = {

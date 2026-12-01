@@ -1,10 +1,11 @@
 import "server-only";
 import { createDuffelClient } from "../duffel/client";
+import { getTripService } from "../trips";
 import { readLiveConfig } from "./config";
 import { createDianaChain } from "./diana";
 import { createLiveService, type LiveService } from "./service";
 
-export { handleLiveCheckout, handleLiveMandate, handleLiveOffers, handleLiveStatus } from "./http";
+export { handleLiveCheckout, handleLiveMandate, handleLiveStatus } from "./http";
 
 const globalForLive = globalThis as typeof globalThis & { __flygateLive?: LiveService };
 
@@ -21,6 +22,8 @@ export function getLiveService(): LiveService {
       duffel: createDuffelClient(config.duffelToken ?? ""),
       config,
       clock: { now: () => Date.now() },
+      // A paid held order finishes its trip (ADR-0005).
+      onOrderPaid: (orderId, bookingReference) => getTripService().markPaid(orderId, bookingReference),
     });
   }
   return globalForLive.__flygateLive;
