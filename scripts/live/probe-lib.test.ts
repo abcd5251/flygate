@@ -83,7 +83,7 @@ test("item 1: holds only when sender, value and the owner's balance all agree", 
   );
   const agent = judgeExecuteSender({ ...base, recordedSender: AGENT, recordedValueWei: BigInt(1000), ownerDropWei: BigInt(0) });
   assert.equal(agent.verdict, "fails");
-  assert.match(agent.summary, /agent 的 coin-60/);
+  assert.match(agent.summary, /the agent's coin-60/);
   assert.equal(judgeExecuteSender({ ...base, recordedSender: OWNER, recordedValueWei: BigInt(1000), ownerDropWei: BigInt(0) }).verdict, "fails");
   assert.equal(judgeExecuteSender({ ...base, executed: false }).verdict, "inconclusive");
 });
@@ -103,8 +103,8 @@ test("item 2: names the prerequisites each signer needed", () => {
     { role: "agent", steps: [{ kind: "sent", hash: "0x2" }] },
   ]);
   assert.equal(j.verdict, "holds");
-  assert.match(j.summary, /owner：需要 PQC 註冊 \+ window（依序被拒：no-pqc-key → no-window）/);
-  assert.match(j.summary, /agent：不需前置條件/);
+  assert.match(j.summary, /owner: needs PQC registration \+ window \(refused in order: no-pqc-key → no-window\)/);
+  assert.match(j.summary, /agent: no preconditions/);
   const stuck = judgeSenderPrerequisites([{ role: "owner", steps: [{ kind: "error", error: "timeout" }] }]);
   assert.equal(stuck.verdict, "inconclusive");
 });
@@ -171,11 +171,11 @@ const run = (items: ItemResult[]): ProbeRun => ({
 
 test("record: a table row per item plus explorer links for every tx", () => {
   const md = renderRecord(run([item(2, "holds", "a | b"), item(1, "fails")]));
-  assert.match(md, /\| 1 \| .* \| 不成立 \| s \|/);
-  assert.match(md, /\| 2 \| .* \| 成立 \| a \\\| b \|/);
+  assert.match(md, /\| 1 \| .* \| fails \| s \|/);
+  assert.match(md, /\| 2 \| .* \| holds \| a \\\| b \|/);
   assert.ok(md.indexOf("| 1 |") < md.indexOf("| 2 |"));
   assert.match(md, /\[`ABCDEF`\]\(https:\/\/explore\.qore\.network\/tx\/ABCDEF\)/);
-  assert.match(md, /（EVM 0x）：\[`0x12`\]\(https:\/\/explore\.qore\.network\/tx\/0x12\)/);
+  assert.match(md, /\(EVM 0x\): \[`0x12`\]\(https:\/\/explore\.qore\.network\/tx\/0x12\)/);
 });
 
 test("record: replaces only what is between the FLOW.md markers", () => {
@@ -192,7 +192,7 @@ test("docs/FLOW.md carries the record markers", () => {
 test("decisions: failures map to the decisions they overturn", () => {
   const impacts = decisionImpacts([
     item(1, "fails"),
-    item(2, "holds", "owner：需要 PQC 註冊 + window"),
+    item(2, "holds", "owner: needs PQC registration + window"),
     item(3, "holds"),
     item(4, "fails"),
     item(5, "fails"),
@@ -202,10 +202,10 @@ test("decisions: failures map to the decisions they overturn", () => {
   for (const d of ["D-09", "D-10", "D-12", "D-19", "D-23"]) assert.ok(ds.includes(d), d);
   assert.ok(!ds.includes("D-13"));
   assert.ok(!ds.includes("D-32"));
-  assert.match(renderIssueComment(run([item(1, "fails")])) ?? "", /D-09、D-10、ADR-0002/);
+  assert.match(renderIssueComment(run([item(1, "fails")])) ?? "", /D-09, D-10, ADR-0002/);
 });
 
 test("decisions: nothing to post when every item holds without prerequisites", () => {
-  const all = ([1, 2, 3, 4, 5, 6] as const).map((id) => item(id, "holds", "不需前置條件"));
+  const all = ([1, 2, 3, 4, 5, 6] as const).map((id) => item(id, "holds", "no preconditions"));
   assert.equal(renderIssueComment(run(all)), undefined);
 });

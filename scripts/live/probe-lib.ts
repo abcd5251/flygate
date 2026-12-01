@@ -135,12 +135,12 @@ export interface ItemResult {
 }
 
 export const ITEM_TITLES: Record<ItemId, string> = {
-  1: "MsgExecuteEVM（Linked agent key）的 msg.sender 是 owner 帳號 0x，msg.value 從 owner 帳號出",
-  2: "coin-60 signer 送一般 EVM 交易的前置條件（PQC 註冊、Scoped window）",
-  3: "帶 selector 的 allowedEvmCalls 放行指定函式、擋下其他函式",
-  4: "window 管得到 MsgExecuteEVM",
-  5: "explorer 認 0x EVM 交易雜湊",
-  6: "derivePqcCanonical 商家金鑰經共用 escrow 模組簽的 ML-DSA-87 簽章能被鏈上公鑰驗過",
+  1: "msg.sender of MsgExecuteEVM (Linked agent key) is the owner account 0x, and msg.value is paid from the owner account",
+  2: "Preconditions for a coin-60 signer to send a plain EVM transaction (PQC registration, Scoped window)",
+  3: "allowedEvmCalls with a selector allows the listed function and blocks the others",
+  4: "a window governs MsgExecuteEVM",
+  5: "explorer recognizes 0x EVM transaction hashes",
+  6: "An ML-DSA-87 signature made with the derivePqcCanonical merchant key via the shared escrow module verifies against the on-chain public key",
 };
 
 /** Item 1: what ProbeRecorder recorded for one MsgExecuteEVM, and the owner's balance change. */
@@ -154,7 +154,7 @@ export function judgeExecuteSender(o: {
   ownerDropWei?: bigint;
 }): { verdict: Verdict; summary: string } {
   if (!o.executed || o.recordedSender === undefined) {
-    return { verdict: "inconclusive", summary: "MsgExecuteEVM 沒有成功執行，讀不到 msg.sender。" };
+    return { verdict: "inconclusive", summary: "MsgExecuteEVM did not execute successfully, so msg.sender could not be read." };
   }
   const sender = o.recordedSender.toLowerCase();
   const valueOk = o.recordedValueWei === o.sentValueWei;
@@ -162,17 +162,17 @@ export function judgeExecuteSender(o: {
   if (sender === o.ownerAccountEvm.toLowerCase() && valueOk && paidByOwner) {
     return {
       verdict: "holds",
-      summary: `msg.sender = owner 帳號 ${o.ownerAccountEvm}，msg.value = ${o.sentValueWei} wei，owner 帳號餘額少了 ${o.ownerDropWei} wei。`,
+      summary: `msg.sender = owner account ${o.ownerAccountEvm}, msg.value = ${o.sentValueWei} wei, owner account balance dropped by ${o.ownerDropWei} wei.`,
     };
   }
   const who =
-    sender === o.agentSigner.toLowerCase() ? `agent 的 coin-60 地址 ${o.agentSigner}` : o.recordedSender;
+    sender === o.agentSigner.toLowerCase() ? `the agent's coin-60 address ${o.agentSigner}` : o.recordedSender;
   return {
     verdict: "fails",
     summary:
       `msg.sender = ${who}` +
-      `${valueOk ? "" : `，msg.value = ${o.recordedValueWei} wei（送出 ${o.sentValueWei}）`}` +
-      `${paidByOwner ? "" : `，owner 帳號餘額變化 ${o.ownerDropWei ?? "未知"} wei`}。`,
+      `${valueOk ? "" : `, msg.value = ${o.recordedValueWei} wei (sent ${o.sentValueWei})`}` +
+      `${paidByOwner ? "" : `, owner account balance changed by ${o.ownerDropWei ?? "unknown"} wei`}.`,
   };
 }
 
@@ -195,35 +195,35 @@ export function judgeSenderPrerequisites(signers: { role: string; steps: SenderS
     const sent = steps.some((s) => s.kind === "sent");
     allSent &&= sent;
     const needed: string[] = [];
-    if (steps.some((s) => s.kind === "registered-pqc")) needed.push("PQC 註冊");
+    if (steps.some((s) => s.kind === "registered-pqc")) needed.push("PQC registration");
     if (steps.some((s) => s.kind === "opened-window")) needed.push("window");
     const refusals = steps
       .filter((s): s is Extract<SenderStep, { kind: "refused" }> => s.kind === "refused")
       .map((s) => s.rejection);
     if (!sent) {
       const last = steps[steps.length - 1];
-      parts.push(`${role}：沒送成功（${last ? describeStep(last) : "沒有嘗試"}）`);
+      parts.push(`${role}: not sent (${last ? describeStep(last) : "no attempt"})`);
     } else if (needed.length === 0) {
-      parts.push(`${role}：不需前置條件，第一次就被接受`);
+      parts.push(`${role}: no preconditions, accepted on the first try`);
     } else {
-      parts.push(`${role}：需要 ${needed.join(" + ")}（依序被拒：${refusals.join(" → ") || "無"}）`);
+      parts.push(`${role}: needs ${needed.join(" + ")} (refused in order: ${refusals.join(" → ") || "none"})`);
     }
   }
-  return { verdict: allSent ? "holds" : "inconclusive", summary: parts.join("；") + "。" };
+  return { verdict: allSent ? "holds" : "inconclusive", summary: parts.join("; ") + "." };
 }
 
 function describeStep(s: SenderStep): string {
   switch (s.kind) {
     case "sent":
-      return `送出 ${s.hash}`;
+      return `sent ${s.hash}`;
     case "refused":
-      return `被拒 ${s.rejection}：${s.error}`;
+      return `rejected ${s.rejection}: ${s.error}`;
     case "error":
-      return `錯誤：${s.error}`;
+      return `error: ${s.error}`;
     case "registered-pqc":
-      return `註冊 PQC ${s.hash}`;
+      return `registered PQC ${s.hash}`;
     case "opened-window":
-      return `開 window ${s.hash}`;
+      return `opened window ${s.hash}`;
   }
 }
 export const describeSenderStep = describeStep;
@@ -238,13 +238,13 @@ export type ExecOutcome =
 export function describeExec(o: ExecOutcome): string {
   switch (o.kind) {
     case "success":
-      return `成功 ${o.hash}`;
+      return `success ${o.hash}`;
     case "execution-failed":
-      return `code 0 但執行失敗（${o.reason}）${o.hash}`;
+      return `code 0 but execution failed (${o.reason}) ${o.hash}`;
     case "refused":
-      return `被拒${o.codespace ? ` ${o.codespace}` : ""}${o.code !== undefined ? ` code ${o.code}` : ""}：${o.error}`;
+      return `rejected${o.codespace ? ` ${o.codespace}` : ""}${o.code !== undefined ? ` code ${o.code}` : ""}: ${o.error}`;
     case "error":
-      return `錯誤（沒有重送）：${o.error}`;
+      return `error (not resent): ${o.error}`;
   }
 }
 
@@ -256,20 +256,20 @@ export function judgeSelectorRule(o: {
   callsAfter?: bigint;
 }): { verdict: Verdict; summary: string } {
   if (o.allowed.kind !== "success") {
-    return { verdict: "inconclusive", summary: `allowed() 本身沒過（${describeExec(o.allowed)}），無法判斷 selector 規則。` };
+    return { verdict: "inconclusive", summary: `allowed() itself did not pass (${describeExec(o.allowed)}), so the selector rule cannot be judged.` };
   }
   if (o.blocked.kind === "success") {
-    return { verdict: "fails", summary: `blocked() 也被執行了（${o.blocked.hash}）：selector 規則沒有擋下未列出的函式。` };
+    return { verdict: "fails", summary: `blocked() was executed too (${o.blocked.hash}): the selector rule did not block the unlisted function.` };
   }
   if (o.blocked.kind === "error") {
-    return { verdict: "inconclusive", summary: `blocked() 的結果不明（${o.blocked.error}）。` };
+    return { verdict: "inconclusive", summary: `blocked() result is unclear (${o.blocked.error}).` };
   }
   const unchanged = o.callsBefore !== undefined && o.callsAfter === o.callsBefore;
   return {
     verdict: unchanged ? "holds" : "inconclusive",
     summary:
-      `allowed() 成功，blocked() ${describeExec(o.blocked)}` +
-      (unchanged ? "；ProbeRecorder.calls 沒有增加。" : `；calls ${o.callsBefore} → ${o.callsAfter}，需人工確認。`),
+      `allowed() succeeded, blocked() ${describeExec(o.blocked)}` +
+      (unchanged ? "; ProbeRecorder.calls did not increase." : `; calls ${o.callsBefore} → ${o.callsAfter}, needs manual confirmation.`),
   };
 }
 
@@ -286,24 +286,24 @@ export function judgeWindowGovernsExecute(o: {
   if (o.withoutWindow.kind === "refused" && o.windowRejection) {
     return {
       verdict: "holds",
-      summary: `owner 帳號沒開 window 時 MsgExecuteEVM 被拒（${o.windowRejection}）：window 管得到 authenticator lane。`,
+      summary: `With no window open on the owner account, MsgExecuteEVM was rejected (${o.windowRejection}): a window governs the authenticator lane.`,
     };
   }
   if (o.withoutWindow.kind !== "success") {
-    return { verdict: "inconclusive", summary: `沒開 window 時的結果：${describeExec(o.withoutWindow)}。` };
+    return { verdict: "inconclusive", summary: `Result with no window open: ${describeExec(o.withoutWindow)}.` };
   }
   if (!o.outsideScope) {
-    return { verdict: "fails", summary: "沒開 window 時 MsgExecuteEVM 照樣執行；沒有測到 scope。" };
+    return { verdict: "fails", summary: "MsgExecuteEVM executed as usual with no window open; no scope was detected." };
   }
   if (o.outsideScope.kind === "success") {
     return {
       verdict: "fails",
-      summary: "沒開 window、以及 window 只放行別的地址時，MsgExecuteEVM 都照樣執行：window 管不到 authenticator lane。",
+      summary: "MsgExecuteEVM executed as usual both with no window and with a window that allows only other addresses: a window does not govern the authenticator lane.",
     };
   }
   return {
     verdict: "inconclusive",
-    summary: `沒開 window 時可執行，但 window 只放行別的地址時：${describeExec(o.outsideScope)}。需人工判斷。`,
+    summary: `Executable with no window, but with a window that allows only other addresses: ${describeExec(o.outsideScope)}. Needs manual judgment.`,
   };
 }
 
@@ -313,10 +313,10 @@ export function judgeWindowGovernsExecute(o: {
  * link and answers; without an answer the item stays inconclusive.
  */
 export function judgeExplorer(o: { evmHash?: string; answer?: "y" | "n" }): { verdict: Verdict; summary: string } {
-  if (!o.evmHash) return { verdict: "inconclusive", summary: "這次沒有成功的 0x EVM 交易可以查。" };
-  if (o.answer === "y") return { verdict: "holds", summary: `explorer 的 /tx/${o.evmHash} 顯示得出這筆 EVM 交易（人工確認，已切到 Testnet）。` };
-  if (o.answer === "n") return { verdict: "fails", summary: `explorer 的 /tx/${o.evmHash} 查不到這筆 EVM 交易（人工確認，已切到 Testnet）。` };
-  return { verdict: "inconclusive", summary: "沒有人工確認：打開下方 EVM 連結（切到 Testnet）後重跑或手動補上結論。" };
+  if (!o.evmHash) return { verdict: "inconclusive", summary: "There was no successful 0x EVM transaction to look up this time." };
+  if (o.answer === "y") return { verdict: "holds", summary: `explorer /tx/${o.evmHash} shows this EVM transaction (manually confirmed, switched to Testnet).` };
+  if (o.answer === "n") return { verdict: "fails", summary: `explorer /tx/${o.evmHash} cannot find this EVM transaction (manually confirmed, switched to Testnet).` };
+  return { verdict: "inconclusive", summary: "No manual confirmation: open the EVM link below (switch to Testnet), then rerun or add the conclusion by hand." };
 }
 
 /** Item 6: local verify, precompile verify, and a tampered-signature negative control. */
@@ -327,11 +327,11 @@ export function judgePqcVerify(o: {
   precompileTampered?: boolean;
   error?: string;
 }): { verdict: Verdict; summary: string } {
-  if (o.error) return { verdict: "inconclusive", summary: `讀取失敗：${o.error}` };
+  if (o.error) return { verdict: "inconclusive", summary: `read failed: ${o.error}` };
   const ok = o.pubkeyMatches && o.local && o.precompile === true && o.precompileTampered === false;
   const facts =
-    `鏈上公鑰${o.pubkeyMatches ? "等於" : "不等於"} derivePqcCanonical；verifyMessage = ${o.local}；` +
-    `pqcVerify eth_call = ${o.precompile}；竄改過的簽章 pqcVerify = ${o.precompileTampered}。`;
+    `on-chain public key ${o.pubkeyMatches ? "equals" : "does not equal"} derivePqcCanonical; verifyMessage = ${o.local};` +
+    `pqcVerify eth_call = ${o.precompile}; tampered-signature pqcVerify = ${o.precompileTampered}.`;
   return { verdict: ok ? "holds" : "fails", summary: facts };
 }
 
@@ -340,7 +340,7 @@ export function judgePqcVerify(o: {
 export const RECORD_START = "<!-- live:probe:start -->";
 export const RECORD_END = "<!-- live:probe:end -->";
 
-const VERDICT_LABEL: Record<Verdict, string> = { holds: "成立", fails: "不成立", inconclusive: "未定（見證據）" };
+const VERDICT_LABEL: Record<Verdict, string> = { holds: "holds", fails: "fails", inconclusive: "inconclusive (see evidence)" };
 
 export interface ProbeRun {
   date: string;
@@ -354,18 +354,18 @@ export interface ProbeRun {
 /** The Markdown that goes between the record markers in docs/FLOW.md. */
 export function renderRecord(run: ProbeRun): string {
   const lines: string[] = [];
-  lines.push(`**live:probe（${run.date}，\`@qorechain/sdk@${run.sdkVersion}\`，${run.chainId}）**`);
+  lines.push(`**live:probe (${run.date}, \`@qorechain/sdk@${run.sdkVersion}\`, ${run.chainId})**`);
   lines.push("");
-  if (run.probeAddress) lines.push(`探測合約 ProbeRecorder：\`${run.probeAddress}\``, "");
-  lines.push("| # | 項目 | 結論 | 摘要 |", "|---|---|---|---|");
+  if (run.probeAddress) lines.push(`Probe contract ProbeRecorder: \`${run.probeAddress}\``, "");
+  lines.push("| # | Item | Verdict | Summary |", "|---|---|---|---|");
   for (const it of [...run.items].sort((a, b) => a.id - b.id)) {
     lines.push(`| ${it.id} | ${ITEM_TITLES[it.id]} | ${VERDICT_LABEL[it.verdict]} | ${cell(it.summary)} |`);
   }
   for (const it of [...run.items].sort((a, b) => a.id - b.id)) {
-    lines.push("", `${it.id}. ${ITEM_TITLES[it.id]}：**${VERDICT_LABEL[it.verdict]}**`);
+    lines.push("", `${it.id}. ${ITEM_TITLES[it.id]}: **${VERDICT_LABEL[it.verdict]}**`);
     for (const e of it.evidence) lines.push(`   - ${e}`);
     for (const t of it.txs) {
-      lines.push(`   - ${t.label}（${t.lane === "evm" ? "EVM 0x" : "Cosmos"}）：[\`${t.hash}\`](${explorerTxUrl(run.explorer, t.hash)})`);
+      lines.push(`   - ${t.label} (${t.lane === "evm" ? "EVM 0x" : "Cosmos"}): [\`${t.hash}\`](${explorerTxUrl(run.explorer, t.hash)})`);
     }
   }
   return lines.join("\n");
@@ -396,45 +396,45 @@ export function decisionImpacts(items: ItemResult[]): DecisionImpact[] {
   if (v(1) === "fails") {
     out.push({
       decisions: ["D-09", "D-10", "ADR-0002"],
-      finding: "MsgExecuteEVM 的 msg.sender／付款人不是 owner 帳號 0x。",
-      proposal: "book() 退回 EOA lane（agent 的 coin-60 EOA 直接呼叫，lane = \"eoa\"，畫面標「agent EOA」）；setMandate 的 agent 參數改填 agent signer。",
+      finding: "The msg.sender / payer of MsgExecuteEVM is not the owner account 0x.",
+      proposal: "book() falls back to the EOA lane (the agent's coin-60 EOA calls directly, lane = \"eoa\", labelled \"agent EOA\" on screen); the agent parameter of setMandate is set to the agent signer.",
     });
   }
   const two = items.find((i) => i.id === 2);
-  if (two?.verdict === "holds" && /需要 .*(PQC 註冊|window)/.test(two.summary)) {
+  if (two?.verdict === "holds" && /needs .*(PQC registration|window)/.test(two.summary)) {
     out.push({
       decisions: ["D-10", "D-12", "D-19", "D-27"],
-      finding: `coin-60 signer 送 EVM 交易前需要前置條件：${two.summary}`,
+      finding: `A coin-60 signer needs preconditions before sending an EVM transaction: ${two.summary}`,
       proposal:
-        "owner 與 agent 的 coin-60 signer 先以 eth_secp256k1 註冊 ML-DSA-87（deriveUnifiedAccount 的 pqc 金鑰）；送 setMandate／confirmTicket／cancel 前各自開 window；/api/live/status 加查兩個 signer 的 PQC 與 window。",
+        "The owner's and the agent's coin-60 signers first register ML-DSA-87 via eth_secp256k1 (the pqc key of deriveUnifiedAccount); each opens a window before sending setMandate / confirmTicket / cancel; /api/live/status also checks the PQC and window of both signers.",
     });
   }
   if (v(3) === "fails") {
     out.push({
       decisions: ["D-13"],
-      finding: "allowedEvmCalls 的 selector 形式沒有擋下未列出的函式。",
-      proposal: "不能靠 selector 規則保護 setMandate／revokeMandate：改走 EOA lane，或改合約讓 setMandate 拒絕 owner 帳號 0x 當 msg.sender（屬 #7 範圍，需另議）。",
+      finding: "The selector form of allowedEvmCalls did not block the unlisted function.",
+      proposal: "setMandate / revokeMandate cannot be protected by a selector rule: switch to the EOA lane, or change the contract so setMandate rejects the owner account 0x as msg.sender (in scope of #7, to be discussed separately).",
     });
   }
   if (v(4) === "fails") {
     out.push({
       decisions: ["D-12"],
-      finding: "window 管不到 MsgExecuteEVM。",
-      proposal: "仍照需求開 window，但 /mandate 規則表「Scoped window · allowedTargets／maxTxs」改寫成它實際管住的東西（owner 帳號自己的 EVM 交易），不宣稱它擋住 agent（spec user story 13）。",
+      finding: "A window does not govern MsgExecuteEVM.",
+      proposal: "Still open a window as required, but rewrite the /mandate rules table entry \"Scoped window · allowedTargets / maxTxs\" to what it actually governs (the owner account's own EVM transactions), and do not claim it blocks the agent (spec user story 13).",
     });
   }
   if (v(5) === "fails") {
     out.push({
       decisions: ["D-23"],
-      finding: "explorer 不認 0x EVM 交易雜湊。",
-      proposal: "一般 EVM 交易（setMandate、confirmTicket、cancel）的 explorer 連結改用所在 Cosmos 交易的雜湊。",
+      finding: "The explorer does not recognize 0x EVM transaction hashes.",
+      proposal: "The explorer links for plain EVM transactions (setMandate, confirmTicket, cancel) use the hash of the Cosmos transaction that contains them.",
     });
   }
   if (v(6) === "fails") {
     out.push({
       decisions: ["D-32"],
-      finding: "商家簽章沒有被鏈上公鑰驗過。",
-      proposal: "先查 bootstrap 註冊的金鑰是否就是 derivePqcCanonical(merchantQor1, MERCHANT_MNEMONIC)，再查 escrow 編碼模組的 message 前綴；修好前 Live 不可用。",
+      finding: "The merchant signature did not verify against the on-chain public key.",
+      proposal: "First check whether the key registered by bootstrap is derivePqcCanonical(merchantQor1, MERCHANT_MNEMONIC), then check the message prefix of the escrow encoding module; Live is unusable until fixed.",
     });
   }
   return out;
@@ -445,14 +445,14 @@ export function renderIssueComment(run: ProbeRun): string | undefined {
   const impacts = decisionImpacts(run.items);
   if (impacts.length === 0) return undefined;
   const lines = [
-    `## diana 探測結果推翻／修正的決策（live:probe ${run.date}）`,
+    `## Decisions overturned / corrected by the diana probe results (live:probe ${run.date})`,
     "",
-    "探測結果和 spec 不符時以探測為準。完整記錄見 `docs/FLOW.md`「diana 測試網實測記錄」。",
+    "When the probe results disagree with the spec, the probe wins. See `docs/FLOW.md` \"diana testnet measurement log\" for the full record.",
     "",
   ];
   for (const i of impacts) {
-    lines.push(`- **${i.decisions.join("、")}**：${i.finding}`, `  - 建議：${i.proposal}`);
+    lines.push(`- **${i.decisions.join(", ")}**: ${i.finding}`, `  - Proposal: ${i.proposal}`);
   }
-  lines.push("", "後續 ticket 與 /revise-decision 依此更新。");
+  lines.push("", "Follow-up tickets and /revise-decision are updated accordingly.");
   return lines.join("\n");
 }

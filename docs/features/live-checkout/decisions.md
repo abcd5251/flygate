@@ -1,495 +1,495 @@
-# live-checkout：決策紀錄
+# live-checkout: Decision Record
 
-> 功能：/mandate 與 /checkout 接上 diana 測試網真交易，加 Live／Simulated 切換。
-> 原始需求：`docs/features/live-checkout/request.md`。
-> 進行方式：auto-grill，提問者與回答者在同一個 session 嚴格輪替（先寫問題與分支，再切換成回答者作答）。使用者不在場，所有題目由回答者自動作答。`FEATURES.md` 的 `escalate: off`，所以沒有「待確認」題目。
-> 證據時點：2026-11-24，分支 `feat/live-checkout`（從本機 `feat/flight-escrow` 157cab1 開出）。
+> Feature: connect /mandate and /checkout to real diana testnet transactions, and add a Live/Simulated switch.
+> Original request: `docs/features/live-checkout/request.md`.
+> Method: auto-grill. The questioner and the answerer take strict turns in the same session (write the question and its branch first, then switch to the answerer). The user is not present, so the answerer answers every question automatically. `escalate: off` in `FEATURES.md`, so there are no "needs confirmation" questions.
+> Evidence date: 2026-11-24, branch `feat/live-checkout` (cut from local `feat/flight-escrow` at 157cab1).
 
-## 摘要
-- 題數：34（程式碼 16／文件 9／假設 9）
-- 需優先審查：6 題（假設 × 影響高）、2 題（跨功能衝突）
+## Summary
+- Questions: 34 (code 16 / docs 9 / assumptions 9)
+- Review first: 6 questions (assumption × high impact), 2 questions (cross-feature conflict)
 
-## 審查清單（依優先順序）
-1. 跨功能衝突：D-03、D-14
-2. 假設 × 影響高：D-06、D-08、D-10、D-11、D-26、D-29
-3. 假設 × 影響中低：D-02、D-24、D-25
+## Review checklist (by priority)
+1. Cross-feature conflict: D-03, D-14
+2. Assumption × high impact: D-06, D-08, D-10, D-11, D-26, D-29
+3. Assumption × medium/low impact: D-02, D-24, D-25
 
-## 設計樹（分支總覽）
+## Design tree (branch overview)
 
-1. 範圍與相依：D-01～D-04
-2. 簽章與金鑰位置：D-05～D-08
-3. 帳號拓樸與送件路徑（lane）：D-09～D-13
-4. 金額單位與資料對應：D-14～D-15
-5. 情境對應到鏈上結果：D-16～D-19
-6. 畫面標籤與交易連結：D-20～D-23
-7. Live／Simulated 切換與退回：D-24～D-27
-8. 冪等與跨回合狀態：D-28～D-30
-9. 程式結構：D-31～D-32
-10. 測試與範圍外：D-33～D-34
+1. Scope and dependencies: D-01 to D-04
+2. Signing and key location: D-05 to D-08
+3. Account topology and submission path (lane): D-09 to D-13
+4. Amount units and data mapping: D-14 to D-15
+5. Mapping scenarios to on-chain results: D-16 to D-19
+6. On-screen labels and transaction links: D-20 to D-23
+7. Live/Simulated switch and fallback: D-24 to D-27
+8. Idempotency and cross-round state: D-28 to D-30
+9. Code structure: D-31 to D-32
+10. Testing and out of scope: D-33 to D-34
 
-所有分支都已有結論，沒有達到 40 題上限。
+Every branch has a conclusion. The 40-question limit was not reached.
 
-## 決策
+## Decisions
 
-### D-01 合約還沒部署（#14 未完成），本功能這次要交付到哪裡？
-- 分支：範圍與相依 > 交付邊界
-- 回答：分兩段。**A 段（現在就做、可以開 PR）**：Live 轉接層、伺服器端 route handlers、Live／Simulated 切換、標籤改寫、退回機制，以及不依賴測試網的自動測試（用假的鏈實作）。**B 段（等 #14 部署並跑完 e2e 之後）**：在 diana 上實際跑一次 Demo 的三種情境，把 explorer 連結記進 `docs/FLOW.md`。需求的完成標準「每個鏈上步驟都有可以在區塊瀏覽器查到的交易」列為 B 段驗收。B 段完成前，PR 描述要明寫這一項還沒驗收。合約沒有地址時，Live 會被停用，Demo 照樣用 Simulated 跑完（見 D-02）。
-- 依據：【文件】`docs/features/live-checkout/request.md`「/ship 啟動時查到的實際狀態」；GitHub #14（OPEN，驗收項目全部未勾）
-- 信心：高
-- 影響程度：高（決定這次 PR 能宣稱完成哪些事，也決定驗收怎麼排）
-- 考慮過的其他選項：等 #14 完成才開工（會卡住整條 pipeline）；自己先部署一份合約（會和 #14 搶部署，留下兩個地址）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec 開頭（相依與交付）、spec §1、spec §2、spec §4.1、spec §5、spec §7、#26
+### D-01 The contract is not deployed yet (#14 is unfinished). What does this feature deliver this time?
+- Branch: Scope and dependencies > Delivery boundary
+- Answer: Two parts. **Part A (do now, can open a PR)**: the Live adapter layer, server-side route handlers, the Live/Simulated switch, label rewrites, the fallback mechanism, and automated tests that do not depend on the testnet (using a fake chain implementation). **Part B (after #14 is deployed and its e2e has run)**: run the Demo's three scenarios once on diana, and record the explorer links in `docs/FLOW.md`. The request's completion criterion, "every on-chain step has a transaction you can look up in the block explorer", is listed as Part B acceptance. Until Part B is done, the PR description must state clearly that this item is not yet accepted. When the contract has no address, Live is disabled and the Demo still runs to the end in Simulated mode (see D-02).
+- Basis: [Docs] `docs/features/live-checkout/request.md`, "Actual state found when /ship started"; GitHub #14 (OPEN, no acceptance items checked)
+- Confidence: High
+- Impact: High (decides what this PR can claim as done, and how acceptance is scheduled)
+- Other options considered: wait for #14 to finish before starting (blocks the whole pipeline); deploy our own contract first (competes with #14's deployment and leaves two addresses)
+- Conflict: None
+- Status: Active
+- Affects: start of spec (dependencies and delivery), spec §1, spec §2, spec §4.1, spec §5, spec §7, #26
 
-### D-02 Live 模式從哪裡讀合約地址？缺地址時怎麼辦？
-- 分支：範圍與相依 > 合約地址
-- 回答：從伺服器環境變數 `FLIGHT_ESCROW_ADDRESS` 讀取（放在 `.env.local`，`.env.example` 加一個空白欄位）。另外新增 `FLIGHT_ESCROW_DEPLOY_BLOCK`，給 D-29 查 log 用。以下任何一種情況，Live 都判定為「不可用」，`/api/live/status` 會回傳原因：沒設定、不是合法的 0x 地址、`eth_getCode` 回傳空值、EVM chain id 不是 9800。切換鈕會停用，並顯示「Live unavailable: FlightEscrow not deployed」。Live 模式不能拿 `ADDRESSES.escrow` 的假地址當預設值。
-- 依據：【假設】repo 裡還沒有部署紀錄的格式或路徑（#14 只說要寫一份 deployment record）。`src/lib/chain.ts:20` 的 escrow 是假地址
-- 信心：中
-- 影響程度：中（只是設定來源，改成讀部署紀錄檔的成本很低）
-- 考慮過的其他選項：讀 #14 產生的部署紀錄檔（格式還沒定）；寫死在 `chain.ts`（需要改程式碼才能換地址，而且會和 #14 衝突，見 D-03）；`NEXT_PUBLIC_` 變數（地址本身是公開資料，但不能在執行期更換）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §2、spec §3、spec §4.1、spec §4.8、#19
+### D-02 Where does Live mode read the contract address from? What happens when it is missing?
+- Branch: Scope and dependencies > Contract address
+- Answer: Read it from the server environment variable `FLIGHT_ESCROW_ADDRESS` (kept in `.env.local`, with an empty field added to `.env.example`). Also add `FLIGHT_ESCROW_DEPLOY_BLOCK`, used by D-29 to query logs. In any of the following cases Live is judged "unavailable", and `/api/live/status` returns the reason: not set, not a valid 0x address, `eth_getCode` returns empty, or the EVM chain id is not 9800. The switch is disabled and shows "Live unavailable: FlightEscrow not deployed". Live mode must not use the fake address in `ADDRESSES.escrow` as a default.
+- Basis: [Assumption] The repo has no format or path for a deployment record yet (#14 only says to write a deployment record). The escrow in `src/lib/chain.ts:20` is a fake address
+- Confidence: Medium
+- Impact: Medium (it is only a configuration source; switching to a deployment record file is cheap)
+- Other options considered: read the deployment record produced by #14 (format not decided yet); hard-code it in `chain.ts` (changing the address needs a code change, and it would conflict with #14, see D-03); a `NEXT_PUBLIC_` variable (the address is public data, but it cannot be changed at runtime)
+- Conflict: None
+- Status: Active
+- Affects: spec §2, spec §3, spec §4.1, spec §4.8, #19
 
-### D-03 #14 的範圍也包含「換掉 `ADDRESSES.escrow`、把 release 步驟改成對應 `confirmTicket` 裡的 `Released` 事件」，和本功能要改的 `chain.ts`／`booking.ts` 重疊，怎麼分工？
-- 分支：範圍與相依 > 與 flight-escrow 的重疊
-- 回答：本功能**不改** `ADDRESSES.escrow` 這個常數。Simulated 模式繼續用它當畫面上的佔位地址，Live 模式改用 D-02 的地址。release 與 refund 步驟的說明文字直接採用 #14 和 #7 已經寫好的寫法：release 是「`Released` event · `confirmTicket()`」，失敗退款是「`FlightEscrow.cancel()`」（見 D-18）。兩邊誰先合併，另一邊在合併時採用同一段文字。PR 描述要列出這個重疊。
-- 依據：【文件】GitHub #14「Small frontend changes」；#7「Frontend touch points (minimal)」；`src/lib/booking.ts:11-12`
-- 信心：中
-- 影響程度：高（跨功能衝突）
-- 考慮過的其他選項：本功能直接接手 #14 的前端小改動（會改到別人的驗收項目）；等 #14 合併後再改文字（拖慢本功能）
-- 衝突：與 flight-escrow（issue #14，尚未登錄在 DECISIONS-INDEX）的前端改動範圍重疊
-- 狀態：有效
-- 影響到：spec 開頭（相依與交付）、spec §4.1、spec §6、spec §7、#18
+### D-03 #14's scope also includes "replace `ADDRESSES.escrow` and map the release step to the `Released` event in `confirmTicket`". This overlaps with the `chain.ts`/`booking.ts` changes in this feature. How do we split the work?
+- Branch: Scope and dependencies > Overlap with flight-escrow
+- Answer: This feature does **not** change the `ADDRESSES.escrow` constant. Simulated mode keeps using it as the placeholder address on screen, and Live mode uses the address from D-02. The text for the release and refund steps adopts the wording already written in #14 and #7: release is "`Released` event · `confirmTicket()`", and the failure refund is "`FlightEscrow.cancel()`" (see D-18). Whichever side merges first, the other side adopts the same text when it merges. The PR description must list this overlap.
+- Basis: [Docs] GitHub #14 "Small frontend changes"; #7 "Frontend touch points (minimal)"; `src/lib/booking.ts:11-12`
+- Confidence: Medium
+- Impact: High (cross-feature conflict)
+- Other options considered: take over #14's small frontend changes in this feature (would touch someone else's acceptance items); wait for #14 to merge before changing the text (slows this feature down)
+- Conflict: Overlaps with the frontend change scope of flight-escrow (issue #14, not yet registered in DECISIONS-INDEX)
+- Status: Active
+- Affects: start of spec (dependencies and delivery), spec §4.1, spec §6, spec §7, #18
 
-### D-04 PR #8 和 `feat/flight-escrow` 都還沒合併，`ticket/13-evm-keys` 的 EVM 金鑰 helper 也還沒併進 `feat/flight-escrow`。本功能怎麼處理這些相依？
-- 分支：範圍與相依 > 未合併分支
-- 回答：`feat/live-checkout` 維持從 `feat/flight-escrow` 往下長。需要 `scripts/evm/keys.ts`（每個角色的 coin-60 signer）時，等 ticket/13 併進 `feat/flight-escrow` 後再 merge 進來，不要複製程式碼。PR 開向 `develop`，描述裡寫明合併順序：#8 → flight-escrow → live-checkout。
-- 依據：【文件】使用者記憶「PR base is develop」；`git log feat/flight-escrow..ticket/13-evm-keys` 有 2 個 commit 還沒合併；PR #8 是 OPEN
-- 信心：高
-- 影響程度：中（只影響合併順序與 diff 大小）
-- 考慮過的其他選項：把 keys.ts 複製進來（之後會有兩份）；直接 merge ticket/13（會繞過 flight-escrow 的整合）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec 開頭（相依與交付）、spec §4.1、#17、#19
+### D-04 PR #8 and `feat/flight-escrow` are both unmerged, and the EVM key helper in `ticket/13-evm-keys` is not yet merged into `feat/flight-escrow`. How does this feature handle these dependencies?
+- Branch: Scope and dependencies > Unmerged branches
+- Answer: `feat/live-checkout` keeps growing from `feat/flight-escrow`. When we need `scripts/evm/keys.ts` (the coin-60 signer for each role), wait until ticket/13 is merged into `feat/flight-escrow`, then merge it in. Do not copy the code. The PR targets `develop`, and the description states the merge order: #8 → flight-escrow → live-checkout.
+- Basis: [Docs] User memory "PR base is develop"; `git log feat/flight-escrow..ticket/13-evm-keys` shows 2 unmerged commits; PR #8 is OPEN
+- Confidence: High
+- Impact: Medium (only affects merge order and diff size)
+- Other options considered: copy keys.ts in (there would be two copies later); merge ticket/13 directly (bypasses flight-escrow's integration)
+- Conflict: None
+- Status: Active
+- Affects: start of spec (dependencies and delivery), spec §4.1, #17, #19
 
-### D-05 Live 模式的鏈上交易要在哪裡簽：瀏覽器、Next.js 伺服器的 route，還是腳本？
-- 分支：簽章與金鑰位置 > 簽章位置
-- 回答：**全部在 Next.js Route Handlers 簽**（`src/app/api/live/*/route.ts`，Node runtime）。私鑰從伺服器端環境變數 `OWNER_MNEMONIC`、`AGENT_MNEMONIC`、`MERCHANT_MNEMONIC` 推導，這三個變數已經在 `.env.local` 裡，絕不加 `NEXT_PUBLIC_` 前綴。瀏覽器端完全不 import `@qorechain/sdk`。瀏覽器只保留現在的 Demo 用 ML-DSA-87 簽章與 ML-KEM 加密（`src/lib/pq.ts`），也就是畫面上標「Real crypto」的部分。腳本只用來做 diana 探測（D-11）和事後清理（D-26），不負責 Demo 流程本身。
-- 依據：【文件】`node_modules/next/dist/docs/01-app/02-guides/environment-variables.md`（沒有 `NEXT_PUBLIC_` 前綴的變數只存在於 Node 環境）；`docs/FLOW.md`「瀏覽器打包結論」（SDK gzip 後約 560 KB，agent／商家金鑰原本就規劃放在伺服器端）；#2 user story 23（助記詞不能外流）
-- 信心：高
-- 影響程度：高（決定金鑰邊界與整體架構，見 ADR-0001）
-- 考慮過的其他選項：owner 在瀏覽器用助記詞簽（等於把助記詞送進瀏覽器，否決）；接真正的 QoreX 錢包（目前沒有整合，範圍太大）；先用腳本跑完，畫面只顯示事先錄好的雜湊（就不是 Live 了，否決）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §1、spec §2、spec §3、spec §4.2、#19
+### D-05 Where are Live-mode on-chain transactions signed: the browser, a Next.js server route, or a script?
+- Branch: Signing and key location > Signing location
+- Answer: **All signing happens in Next.js Route Handlers** (`src/app/api/live/*/route.ts`, Node runtime). Private keys are derived from the server-side environment variables `OWNER_MNEMONIC`, `AGENT_MNEMONIC` and `MERCHANT_MNEMONIC`. These three are already in `.env.local` and must never get a `NEXT_PUBLIC_` prefix. The browser side never imports `@qorechain/sdk`. The browser keeps only the current Demo ML-DSA-87 signing and ML-KEM encryption (`src/lib/pq.ts`), which is the part labeled "Real crypto" on screen. Scripts are used only for the diana probe (D-11) and later cleanup (D-26), not for the Demo flow itself.
+- Basis: [Docs] `node_modules/next/dist/docs/01-app/02-guides/environment-variables.md` (variables without the `NEXT_PUBLIC_` prefix exist only in the Node environment); `docs/FLOW.md` "Browser bundle conclusion" (the SDK is about 560 KB gzipped, and the agent and merchant keys were already planned to live on the server); #2 user story 23 (mnemonics must not leak)
+- Confidence: High
+- Impact: High (decides the key boundary and the overall architecture, see ADR-0001)
+- Other options considered: owner signs in the browser with the mnemonic (sends the mnemonic into the browser, rejected); connect a real QoreX wallet (no integration today, scope too large); run everything with scripts first and have the screen show pre-recorded hashes (that would not be Live, rejected)
+- Conflict: None
+- Status: Active
+- Affects: spec §1, spec §2, spec §3, spec §4.2, #19
 
-### D-06 Live 模式下沒有真錢包，owner 的「Sign with QoreX」實際上由誰簽？畫面要怎麼誠實標示？
-- 分支：簽章與金鑰位置 > owner 簽章
-- 回答：簽章視窗（WalletModal）的介面不變。前兩步仍在瀏覽器做真的 ML-DSA-87 簽章和 ML-KEM 加密。之後的鏈上交易由伺服器用 `OWNER_MNEMONIC` 代簽，當作 QoreX 錢包的替身。Live 模式下，WalletModal 標題列的「Simulated」標章改成「Demo owner key (server)」，每個鏈上步驟顯示真的交易雜湊。Simulated 模式不變。
-- 依據：【假設】repo 裡沒有錢包整合。`src/components/WalletModal.tsx:22` 註明這是模擬錢包
-- 信心：中
-- 影響程度：高（伺服器會用 owner 的帳號送出真的交易，屬於外部副作用；也關係到對評審講的話是否屬實）
-- 考慮過的其他選項：Live 模式跳過 owner 的鏈上步驟，只讓 agent 送交易（做不到需求裡的授權階段）；把標章拿掉（不誠實）；請 presenter 在終端機手動跑一支腳本（打斷 Demo）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §1、spec §2、spec §3、spec §4.2、spec §4.7、spec §7、#20
+### D-06 In Live mode there is no real wallet. Who actually signs the owner's "Sign with QoreX"? How should the screen label this honestly?
+- Branch: Signing and key location > Owner signing
+- Answer: The signing window (WalletModal) UI does not change. The first two steps still do a real ML-DSA-87 signature and ML-KEM encryption in the browser. After that, the on-chain transactions are signed by the server with `OWNER_MNEMONIC`, standing in for the QoreX wallet. In Live mode, the "Simulated" badge in the WalletModal title bar becomes "Demo owner key (server)", and each on-chain step shows the real transaction hash. Simulated mode does not change.
+- Basis: [Assumption] The repo has no wallet integration. `src/components/WalletModal.tsx:22` notes that this is a simulated wallet
+- Confidence: Medium
+- Impact: High (the server sends real transactions from the owner's account, which is an external side effect; it also affects whether what we tell the judges is true)
+- Other options considered: skip the owner's on-chain steps in Live mode and let only the agent send transactions (cannot do the authorization stage the request needs); remove the badge (dishonest); ask the presenter to run a script by hand in a terminal (interrupts the Demo)
+- Conflict: None
+- Status: Active
+- Affects: spec §1, spec §2, spec §3, spec §4.2, spec §4.7, spec §7, #20
 
-### D-07 用什麼機制確保私鑰和助記詞不會進到瀏覽器 bundle 或 git？
-- 分支：簽章與金鑰位置 > 防外洩
-- 回答：三道防線。(1) 所有伺服器端 Live 模組放在 `src/server/live/`，第一行 `import "server-only"`（新增 `server-only` 套件，目前 node_modules 裡沒有）。client component 誤 import 這些模組時，build 會直接失敗。(2) 新增 `pnpm check:bundle`：`next build` 之後掃描 `.next/static`，出現 `MNEMONIC`、`qorechain-evm-auth`、`@qorechain/sdk` 這幾個特徵字串就失敗。(3) `.gitignore` 已經排除 `.env*`，只放行 `.env.example`，`.env.example` 只列變數名稱。API 回應只回傳公開資料（地址、雜湊、錯誤碼），不回傳任何金鑰材料。
-- 依據：【文件】`node_modules/next/dist/docs/01-app/02-guides/data-security.md`「Preventing client-side execution of server-only code」；`.gitignore`（`.env*`、`!.env.example`）
-- 信心：高
-- 影響程度：高（金鑰外洩就無法挽回）
-- 考慮過的其他選項：只靠變數不加 `NEXT_PUBLIC_`（只要有人在 client 端 import 就破功）；React taint API（還是 experimental）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.2、spec §4.10、spec §5、#19
+### D-07 What mechanism makes sure private keys and mnemonics never reach the browser bundle or git?
+- Branch: Signing and key location > Leak prevention
+- Answer: Three layers of defense. (1) All server-side Live modules live in `src/server/live/`, and their first line is `import "server-only"` (add the `server-only` package, which is not in node_modules today). If a client component imports these modules by mistake, the build fails right away. (2) Add `pnpm check:bundle`: after `next build`, it scans `.next/static` and fails if any of these marker strings appear: `MNEMONIC`, `qorechain-evm-auth`, `@qorechain/sdk`. (3) `.gitignore` already excludes `.env*` and lets only `.env.example` through, and `.env.example` lists variable names only. API responses return public data only (addresses, hashes, error codes) and never any key material.
+- Basis: [Docs] `node_modules/next/dist/docs/01-app/02-guides/data-security.md`, "Preventing client-side execution of server-only code"; `.gitignore` (`.env*`, `!.env.example`)
+- Confidence: High
+- Impact: High (a leaked key cannot be recovered)
+- Other options considered: rely only on not adding `NEXT_PUBLIC_` (breaks as soon as someone imports it on the client); the React taint API (still experimental)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.2, spec §4.10, spec §5, #19
 
-### D-08 會代簽交易的 Live routes，被當成任何人都能用的「簽章服務」怎麼辦？
-- 分支：簽章與金鑰位置 > 濫用防護
-- 回答：只有伺服器環境變數 `LIVE_MODE=on` 時，Live routes 才會啟用，否則一律回 404。Live 只用在 presenter 本機跑 `pnpm dev` 或 `pnpm start` 的場合，不部署到公開主機。routes 只接受結構化參數（`offerId`、`scenario`、`bookingId`），quote、calldata、金額都由伺服器自己從 `DEMO_OFFERS` 和 mandate 組出來。client 端不能送任意 calldata 或指定收款人。
-- 依據：【假設】repo 沒有部署設定；`docs/FLOW.md` 沒有提到 Demo 要公開部署
-- 信心：中
-- 影響程度：高（一旦被濫用，owner 帳號的測試幣會被花掉）
-- 考慮過的其他選項：加 API token（presenter 要多管一個秘密）；只檢查 localhost 的 Host 標頭（容易被繞過）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.2、spec §4.10、spec §6、spec §7、#19
+### D-08 What if the Live routes that sign on someone's behalf get used as a "signing service" by anyone?
+- Branch: Signing and key location > Abuse protection
+- Answer: The Live routes are enabled only when the server environment variable `LIVE_MODE=on`; otherwise they always return 404. Live is used only when the presenter runs `pnpm dev` or `pnpm start` locally, and is not deployed to a public host. The routes accept only structured parameters (`offerId`, `scenario`, `bookingId`). The server builds the quote, calldata and amounts itself from `DEMO_OFFERS` and the mandate. The client cannot send arbitrary calldata or name a payee.
+- Basis: [Assumption] The repo has no deployment config; `docs/FLOW.md` does not say the Demo will be deployed publicly
+- Confidence: Medium
+- Impact: High (if abused, the owner account's test coins get spent)
+- Other options considered: add an API token (the presenter has one more secret to manage); check only the localhost Host header (easy to bypass)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.2, spec §4.10, spec §6, spec §7, #19
 
-### D-09 鎖款 `FlightEscrow.book()` 走哪一條送件路徑？誰簽、誰付手續費、錢從哪個帳號出？
-- 分支：帳號拓樸與 lane > book 的路徑
-- 回答：照需求走 **authenticator lane 的 `MsgExecuteEVM`**。
-  - agent 金鑰是 agent 助記詞的 coin-60 secp256k1 金鑰，以 20-byte ETH 地址綁定，scheme 是 `secp256k1`，用 `signAuthenticatorLinkEip191` 產生擁有證明。
-  - agent 對 `evmAuthSignBytesV2` 簽章（用 `resolveEvmAuthDigestVersion` 確認 diana 要的 digest 版本，nonce 用 `fetchAuthNonce` 讀）。
-  - **relayer** 是 agent 的 bootstrap 帳號（coin-118 qor1，已註冊 ML-DSA-87，也有餘額），負責混合簽章並付手續費。
-  - 合約呼叫從 **owner 帳號的 0x 地址**發出，所以 `msg.value` 真的從 owner 的錢包出。
-  - 廣播後一定呼叫 `assertAuthenticatorExecutionsSucceeded`，因為 code 0 的交易也可能是一次失敗的執行。
-- 依據：【程式碼】`node_modules/@qorechain/sdk/dist/index.d.ts` 第 3185 行附近（EVM lane：「an EVM call/transfer from the account's 0x address」）、第 14666 行 `executeEvmMsg`（relayer 廣播並付費）、第 14863 行 `linkAuthenticatorMsgs`、第 14911 行 `assertAuthenticatorExecutionsSucceeded`；`ticket/13-evm-keys` 的 `scripts/evm/keys.ts`（account 與 signer 是兩個不同的地址）
-- 信心：中（SDK 文件寫得很清楚，但還沒在 diana 上實測過）
-- 影響程度：高（會從 owner 帳號送出真的付款）
-- 考慮過的其他選項：agent 的 coin-60 EOA 直接送 EVM 交易（#14 e2e 的路徑，錢會從 agent 出而不是 owner，而且沒有用到需求指定的 `MsgExecuteEVM`，所以留作退路，見 D-11）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §2、spec §3、spec §4.3、#17、#20、#21
+### D-09 Which submission path does the locking call `FlightEscrow.book()` take? Who signs, who pays the fee, and which account does the money come from?
+- Branch: Account topology and lane > Path of book
+- Answer: As the request says, use **`MsgExecuteEVM` on the authenticator lane**.
+  - The agent key is the coin-60 secp256k1 key from the agent mnemonic, bound with a 20-byte ETH address, with scheme `secp256k1`. Use `signAuthenticatorLinkEip191` to produce the proof of possession.
+  - The agent signs `evmAuthSignBytesV2` (use `resolveEvmAuthDigestVersion` to confirm the digest version diana expects, and read the nonce with `fetchAuthNonce`).
+  - The **relayer** is the agent's bootstrap account (coin-118 qor1, with ML-DSA-87 registered and a balance). It does the hybrid signing and pays the fee.
+  - The contract call is sent from the **owner account's 0x address**, so `msg.value` really comes out of the owner's wallet.
+  - Always call `assertAuthenticatorExecutionsSucceeded` after broadcast, because a code 0 transaction can still be a failed execution.
+- Basis: [Code] `node_modules/@qorechain/sdk/dist/index.d.ts` near line 3185 (EVM lane: "an EVM call/transfer from the account's 0x address"), line 14666 `executeEvmMsg` (the relayer broadcasts and pays the fee), line 14863 `linkAuthenticatorMsgs`, line 14911 `assertAuthenticatorExecutionsSucceeded`; `scripts/evm/keys.ts` in `ticket/13-evm-keys` (the account and the signer are two different addresses)
+- Confidence: Medium (the SDK docs are very clear, but it has not been tested on diana)
+- Impact: High (sends a real payment from the owner account)
+- Other options considered: the agent's coin-60 EOA sends the EVM transaction directly (the path of #14's e2e; the money would come from the agent instead of the owner, and it does not use the `MsgExecuteEVM` the request specifies, so it is kept as a fallback, see D-11)
+- Conflict: None
+- Status: Active
+- Affects: spec §2, spec §3, spec §4.3, #17, #20, #21
 
-### D-10 合約把退款付給 `setMandate` 的呼叫者，但 owner 帳號的 0x 地址沒有 EVM 私鑰能簽（#13 的發現）。那 `setMandate` 由誰送、錢退到哪裡？
-- 分支：帳號拓樸與 lane > mandate 與退款去向
-- 回答：
-  - `setMandate(agent, mandate)` 由 **owner 的 coin-60 EVM signer** 以一般 EVM 交易送出。
-  - `agent` 參數填 **owner 帳號的 0x 地址**，因為在 D-09 的路徑下，`book()` 的 `msg.sender` 就是這個地址。
-  - 合約記下的 `owner`，也就是退款去向，是 owner 的 EVM signer。
-  - 畫面上這兩個地址都標成「your wallet」，分成「付款：owner 帳號 qor1…／0x…」與「退款：owner EVM 地址 0x…」兩行，不假裝它們是同一個地址。
-  - 驗收「錢退回」時，比對的是退款地址的餘額變化。
-- 依據：【假設】從 `contracts/FlightEscrow.sol:175-182`（`m.owner = msg.sender`）、`:280-285`（`_send(b.owner, …)`），以及 ticket/13 `scripts/evm/keys.ts` 的註解（coin-118 帳號沒有 EVM 私鑰）推論而來，還沒在鏈上驗證
-- 信心：低
-- 影響程度：高（決定真錢的流向，也決定 Demo 敘事。見 ADR-0002）
-- 考慮過的其他選項：改合約，退款改付給下單的付款人（屬於 #7 的範圍，而且合約已經完成測試）；owner 另外綁一把自己的 key，透過 `MsgExecuteEVM` 送 `setMandate`（支出規則是整個帳號共用，agent 也會因此能呼叫 `setMandate`、自己調高上限，否決）；整個改走 EOA lane（D-11 的退路）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.3、spec §4.4、spec §7、#17、#20、#23、#25
-- 2026-11-25 補記（合併 flight-escrow 7f3fc25）：合約改成 `mandates[owner][agent]`，`Quote` 多了商家簽名的 `owner` 欄位，`book()` 依 `mandates[quote.owner][msg.sender]` 檢查，退款付給 `quote.owner`。本決策的拓樸不變：`quote.owner` 填 owner 的 EVM signer（`setMandate` 的送出者），`quote.agent` 仍是 `book()` 的 `msg.sender`。原依據的行號已過時。
+### D-10 The contract pays refunds to the caller of `setMandate`, but the owner account's 0x address has no EVM private key that can sign (a finding from #13). So who sends `setMandate`, and where does the refund go?
+- Branch: Account topology and lane > Mandate and refund destination
+- Answer:
+  - `setMandate(agent, mandate)` is sent by the **owner's coin-60 EVM signer** as a normal EVM transaction.
+  - The `agent` parameter is the **owner account's 0x address**, because under D-09's path this address is the `msg.sender` of `book()`.
+  - The `owner` the contract records, which is the refund destination, is the owner's EVM signer.
+  - On screen, both addresses are labeled "your wallet", shown on two lines: "Payment: owner account qor1…/0x…" and "Refund: owner EVM address 0x…". We do not pretend they are the same address.
+  - When verifying "money refunded", compare the balance change of the refund address.
+- Basis: [Assumption] Inferred from `contracts/FlightEscrow.sol:175-182` (`m.owner = msg.sender`), `:280-285` (`_send(b.owner, …)`), and the comments in ticket/13 `scripts/evm/keys.ts` (a coin-118 account has no EVM private key). Not yet verified on chain
+- Confidence: Low
+- Impact: High (decides where real money flows, and the Demo narrative. See ADR-0002)
+- Other options considered: change the contract so refunds go to the payer who placed the order (that is #7's scope, and the contract is already tested); have the owner bind a separate key and send `setMandate` through `MsgExecuteEVM` (spending rules are shared by the whole account, so the agent could also call `setMandate` and raise its own cap, rejected); move everything to the EOA lane (the fallback in D-11)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.3, spec §4.4, spec §7, #17, #20, #23, #25
+- 2026-11-25 note (merged flight-escrow 7f3fc25): the contract changed to `mandates[owner][agent]`. `Quote` gained a merchant-signed `owner` field. `book()` checks against `mandates[quote.owner][msg.sender]`, and the refund goes to `quote.owner`. The topology of this decision is unchanged: `quote.owner` is the owner's EVM signer (the sender of `setMandate`), and `quote.agent` is still the `msg.sender` of `book()`. The line numbers in the original basis are out of date.
 
-### D-11 D-09 和 D-10 依賴的鏈上行為都還沒驗證過（`MsgExecuteEVM` 的 `msg.sender` 是誰、coin-60 signer 送 EVM 交易前是否也要註冊 PQC 並開 window、`allowedEvmCalls` 能不能限制到函式 selector）。怎麼降低風險？
-- 分支：帳號拓樸與 lane > 未驗證的事實
-- 回答：實作的**第一張 ticket 是 diana 探測腳本** `pnpm live:probe`。它用小額交易和一份臨時部署的探測合約（或 #14 的合約）確認四件事：
-  1. `MsgExecuteEVM` 的 `msg.sender`。
-  2. coin-60 signer 送 EVM 交易需要哪些前置條件。
-  3. 帶 selector 的 `allowedEvmCalls` 有沒有效。
-  4. explorer 認不認 0x EVM 交易雜湊（D-23）。
+### D-11 The on-chain behavior that D-09 and D-10 depend on has not been verified (who `msg.sender` is for `MsgExecuteEVM`, whether a coin-60 signer must also register PQC and open a window before sending an EVM transaction, and whether `allowedEvmCalls` can restrict to a function selector). How do we reduce the risk?
+- Branch: Account topology and lane > Unverified facts
+- Answer: The **first implementation ticket is a diana probe script**, `pnpm live:probe`. It uses small transactions and a temporarily deployed probe contract (or #14's contract) to confirm four things:
+  1. The `msg.sender` of `MsgExecuteEVM`.
+  2. What preconditions a coin-60 signer needs to send an EVM transaction.
+  3. Whether `allowedEvmCalls` with a selector takes effect.
+  4. Whether the explorer recognizes 0x EVM transaction hashes (D-23).
 
-  結果寫進 `docs/FLOW.md` 的「diana 測試網實測記錄」。轉接層保留 `lane: "authenticator" | "eoa"` 這個設定點。探測證明 authenticator lane 走不通時，退回 #14 e2e 驗證過的 EOA lane（agent 的 coin-60 EOA 直接呼叫 `book()`），畫面上改標「agent EOA」，並在 PR 描述說明為什麼偏離需求。
-- 依據：【假設】`node_modules/@qorechain/sdk/dist/index.d.ts` 的 window 模組說明（第 3440 行附近：「From v3.2.0 an EVM transaction is admitted only from an account that holds a registered ML-DSA key AND has opened a bounded authorisation window」）是否也適用於 coin-60 signer，目前不清楚
-- 信心：中
-- 影響程度：高（探測時會送出真交易；探測結果也可能推翻 D-09、D-10、D-12）
-- 考慮過的其他選項：直接照 D-09 寫完再上鏈除錯（失敗成本會落在 Demo 前夕）；只做 EOA lane（不符合需求）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.3、spec §5、spec §7、#17、#21、#26
+  Write the results into the "diana testnet measurements" section of `docs/FLOW.md`. The adapter layer keeps a `lane: "authenticator" | "eoa"` setting point. If the probe proves the authenticator lane does not work, fall back to the EOA lane verified by #14's e2e (the agent's coin-60 EOA calls `book()` directly). The screen then says "agent EOA", and the PR description explains why we deviated from the request.
+- Basis: [Assumption] The window module notes in `node_modules/@qorechain/sdk/dist/index.d.ts` (near line 3440: "From v3.2.0 an EVM transaction is admitted only from an account that holds a registered ML-DSA key AND has opened a bounded authorisation window") may or may not apply to a coin-60 signer. It is not clear today
+- Confidence: Medium
+- Impact: High (the probe sends real transactions; its results may also overturn D-09, D-10 and D-12)
+- Other options considered: write everything per D-09 and debug on chain later (the failure cost would land on the eve of the Demo); do only the EOA lane (does not meet the request)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.3, spec §5, spec §7, #17, #21, #26
 
-### D-12 `openEvmWindowMsg` 的 window 開在誰身上？範圍怎麼設？和其他交易的先後順序？
-- 分支：帳號拓樸與 lane > scoped window
-- 回答：
-  - sender 是 owner 帳號（qor1）。
-  - `allowedTargets = [FlightEscrow 地址]`。
-  - `maxTxs = mandate.maxTickets`。
-  - `maxValue` 等於「每張票上限加上最大手續費」乘上 `maxTickets`，單位 uqor，無條件進位。
-  - `blocks` 取 3,600 和「距離 mandate 到期的區塊數」兩者中較小的值，約 1 小時。
-  - 交易順序固定為：link（Cosmos 交易）→ open window（Cosmos 交易）→ `setMandate`（EVM 交易）。原因是開 window 會推進 EVM nonce，EVM 交易必須在開完之後才簽。
+### D-12 Who does `openEvmWindowMsg` open the window on? How is its scope set? What is the order relative to other transactions?
+- Branch: Account topology and lane > Scoped window
+- Answer:
+  - The sender is the owner account (qor1).
+  - `allowedTargets = [FlightEscrow address]`.
+  - `maxTxs = mandate.maxTickets`.
+  - `maxValue` equals "the per-ticket cap plus the maximum fee", times `maxTickets`, in uqor, rounded up.
+  - `blocks` is the smaller of 3,600 and "the number of blocks until the mandate expires", about 1 hour.
+  - The transaction order is fixed: link (Cosmos transaction) → open window (Cosmos transaction) → `setMandate` (EVM transaction). The reason is that opening a window advances the EVM nonce, so the EVM transaction must be signed after the window is open.
 
-  如果 D-11 探測發現 window 管不到 `MsgExecuteEVM`，仍然開 window（需求有指定），但 /mandate 規則表裡「Scoped window · allowedTargets／maxTxs」兩列的說明，要改成它實際管住的東西，不能宣稱它擋住了 agent。
-- 依據：【程式碼】`node_modules/.pnpm/@qorechain+evm@0.14.0…/dist/window.d.ts:44-69`（`OpenEvmWindowParams`）；SDK `index.d.ts` 第 3440 行附近（「Opening a window advances the EVM nonce」、「maxValue bounds value PLUS the maximum fee」、「blocks is a block count」）；`src/lib/mandate.ts:203-208`（規則表）
-- 信心：中
-- 影響程度：高（owner 帳號會送出真的交易）
-- 考慮過的其他選項：window 開在 owner 的 EVM signer 身上，只為了放行 `setMandate`（要等 D-11 探測結果才知道需不需要，探測可能改成這個做法）；`blocks` 開到上限 17,280（約 5 小時，範圍太寬）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §2、spec §3、spec §4.4、#17、#20
+  If the D-11 probe finds the window does not govern `MsgExecuteEVM`, we still open the window (the request specifies it), but the descriptions of the two "Scoped window · allowedTargets/maxTxs" rows in the /mandate rules table must be changed to what it actually restricts. They must not claim it blocks the agent.
+- Basis: [Code] `node_modules/.pnpm/@qorechain+evm@0.14.0…/dist/window.d.ts:44-69` (`OpenEvmWindowParams`); SDK `index.d.ts` near line 3440 ("Opening a window advances the EVM nonce", "maxValue bounds value PLUS the maximum fee", "blocks is a block count"); `src/lib/mandate.ts:203-208` (rules table)
+- Confidence: Medium
+- Impact: High (the owner account sends real transactions)
+- Other options considered: open the window on the owner's EVM signer, only to let `setMandate` through (whether this is needed depends on the D-11 probe, which may switch to this approach); open `blocks` to the cap of 17,280 (about 5 hours, scope too wide)
+- Conflict: None
+- Status: Active
+- Affects: spec §2, spec §3, spec §4.4, #17, #20
 
-### D-13 `linkAuthenticatorMsgs` 的支出規則和權限參數要怎麼設？
-- 分支：帳號拓樸與 lane > 支出規則
-- 回答：
-  - `owner` 是 owner 的 qor1，`account` 省略（預設等於 owner）。
-  - `scheme` 是 `secp256k1`，`pubkey` 是 agent ETH 地址的 20 bytes。
-  - `permissions = ["evm"]`，`expiryUnix` 等於 mandate 的 `expiresAt`，同時帶 `chainId: "qorechain-diana"`，讓 SDK 先在本地驗證擁有證明。
-  - 只放一條 `spendingRule`：
-    - `perTxLimit` 是票價上限換算成 uqor（D-14）。
-    - `dailyLimit` 是「agent 金鑰今天（UTC）已花掉的金額 + `perTxLimit × maxTickets`」。鏈上以 UTC 日曆日累計每日額度，換掉規則也不會歸零，所以每次 link（每輪 Reset Demo 後重簽）都把今天已花的加上去，讓每一輪都有完整的額度。已花金額 = owner 帳號今天成功執行的 `MsgExecuteEVM` 的 `value` 總和（和 D-29 讀同一份交易紀錄）；讀不到時簽署失敗，不猜數字。EOA 通道不經過 linked key，不讀紀錄。
-    - `allowedEvmCalls = ["0x<escrow>/0x<book() selector>"]`，**只放行 `book()`**，絕不包含 `setMandate` 或 `revokeMandate`。
-    - `enabled = true`。
-  - `MsgUpdateSpendingRules` 會整批取代規則，所以每次都送完整的一份。
-- 原答案：`dailyLimit` 是 `perTxLimit × maxTickets`（其餘相同）。
-- 依據：【實測】diana 上同一個 UTC 日的第二輪 `book()` 失敗：「daily limit 4000000uqor exceeded: spent 3620000, remaining 380000」，第一輪是 tx `2E7F4CAA…`；SDK `index.d.ts` 第 7248-7255 行（daily limit 以 UTC 日曆日計）；原依據【程式碼】SDK `index.d.ts` 第 7256-7295 行（`SpendingRule`：`perTxLimit`、`dailyLimit`、`allowedEvmCalls` 的 selector 格式）、第 14821-14863 行（`LinkAuthenticatorMsgsInput`，以及「REPLACES the account's rules wholesale」）
-- 信心：高（修正後在 diana 唯讀驗證：今天已花 3,620,000 uqor，與鏈上訊息相符）
-- 影響程度：高（這組規則決定 agent 金鑰外洩時能造成多少損失）
-- 考慮過的其他選項：只放行整個合約 `0x<escrow>`（agent 就能呼叫 `setMandate`，否決）；`permissions = ["all"]`（範圍太大）
-- 衝突：無
-- 狀態：已修正
-- 影響到：spec §2、spec §3、spec §4.4、#17、#20、commit 6e51d0c（Live link: daily limit = spent today + this round's budget）
+### D-13 How are the spending rules and permission parameters of `linkAuthenticatorMsgs` set?
+- Branch: Account topology and lane > Spending rules
+- Answer:
+  - `owner` is the owner's qor1, and `account` is omitted (it defaults to the owner).
+  - `scheme` is `secp256k1`, and `pubkey` is the 20 bytes of the agent's ETH address.
+  - `permissions = ["evm"]`, and `expiryUnix` equals the mandate's `expiresAt`. Also pass `chainId: "qorechain-diana"` so the SDK verifies the proof of possession locally first.
+  - Only one `spendingRule`:
+    - `perTxLimit` is the fare cap converted to uqor (D-14).
+    - `dailyLimit` is "the amount the agent key has already spent today (UTC) + `perTxLimit × maxTickets`". The chain accumulates the daily limit per UTC calendar day, and replacing the rule does not reset it. So every link (re-signed after each Reset Demo round) adds what was already spent today, so each round has its full allowance. Amount already spent = the sum of `value` of the `MsgExecuteEVM` transactions the owner account executed successfully today (read from the same transaction history as D-29). If it cannot be read, signing fails. We do not guess a number. The EOA lane does not go through the linked key and does not read the history.
+    - `allowedEvmCalls = ["0x<escrow>/0x<book() selector>"]`, **allowing only `book()`**, never including `setMandate` or `revokeMandate`.
+    - `enabled = true`.
+  - `MsgUpdateSpendingRules` replaces the rules wholesale, so always send the complete set.
+- Original answer: `dailyLimit` is `perTxLimit × maxTickets` (everything else the same).
+- Basis: [Measured] On diana, the second round's `book()` within the same UTC day failed: "daily limit 4000000uqor exceeded: spent 3620000, remaining 380000". The first round was tx `2E7F4CAA…`. SDK `index.d.ts` lines 7248-7255 (the daily limit is counted per UTC calendar day). Original basis [Code]: SDK `index.d.ts` lines 7256-7295 (`SpendingRule`: the selector format of `perTxLimit`, `dailyLimit`, `allowedEvmCalls`), lines 14821-14863 (`LinkAuthenticatorMsgsInput`, and "REPLACES the account's rules wholesale")
+- Confidence: High (after the correction, verified read-only on diana: 3,620,000 uqor spent today, matching the on-chain message)
+- Impact: High (this rule set decides how much damage can be done if the agent key leaks)
+- Other options considered: allow the whole contract `0x<escrow>` (the agent could then call `setMandate`, rejected); `permissions = ["all"]` (scope too large)
+- Conflict: None
+- Status: Corrected
+- Affects: spec §2, spec §3, spec §4.4, #17, #20, commit 6e51d0c (Live link: daily limit = spent today + this round's budget)
 
-### D-14 Live 模式下，US$ 票價要換算成多少 QOR？
-- 分支：金額單位與資料對應 > 換算比例
-- 回答：Live 模式用 **1 US$ = 0.01 QOR**，可以用伺服器環境變數 `LIVE_QOR_PER_USD` 調整。畫面上仍然顯示 US$389，旁邊加註「≈ 3.89 QOR on diana」。合約裡的 `maxFareWei` 和 `priceWei` 用同一個比例換算。原因：bootstrap 之後 owner 只剩約 60 QOR，水龍頭每 24 小時只給 100 QOR，照 1:1 換算的話，一張 US$389 的票根本付不起。
-- 依據：【文件】#2 user story 13、14（owner 分完錢後約剩 60 QOR）；`docs/FLOW.md`「水龍頭」那一列；#7「UI convention is 1 QOR shown as US$1」
-- 信心：高
-- 影響程度：高（跨功能衝突，而且換算比例會寫進鏈上金額）
-- 考慮過的其他選項：沿用 1:1（餘額不夠）；把 Demo 票價改成 US$3.89（畫面會不像真的訂票網站）；多領幾天水龍頭（還是不夠，而且要手動登入）
-- 衝突：與 flight-escrow（issue #7 Implementation Decisions「1 QOR shown as US$1」，尚未登錄在 DECISIONS-INDEX）不一致。#7 的慣例只用在它自己的 e2e 腳本，本功能只在 Live 畫面上換算，不改合約
-- 狀態：有效
-- 影響到：spec §3、spec §4.5、spec §7、#20、#21
+### D-14 In Live mode, how many QOR does a US$ fare convert to?
+- Branch: Amount units and data mapping > Conversion rate
+- Answer: Live mode uses **1 US$ = 0.01 QOR**, adjustable with the server environment variable `LIVE_QOR_PER_USD`. The screen still shows US$389, with a note beside it: "≈ 3.89 QOR on diana". `maxFareWei` and `priceWei` in the contract use the same conversion rate. Reason: after bootstrap the owner has only about 60 QOR left, and the faucet gives only 100 QOR every 24 hours. At 1:1, a US$389 ticket cannot be paid for at all.
+- Basis: [Docs] #2 user stories 13 and 14 (the owner has about 60 QOR left after the funds are split); `docs/FLOW.md`, the "Faucet" row; #7 "UI convention is 1 QOR shown as US$1"
+- Confidence: High
+- Impact: High (cross-feature conflict, and the rate is written into on-chain amounts)
+- Other options considered: keep 1:1 (balance not enough); change the Demo fares to US$3.89 (the screen would not look like a real booking site); claim the faucet for several days (still not enough, and it needs a manual login)
+- Conflict: Inconsistent with flight-escrow (issue #7 Implementation Decisions "1 QOR shown as US$1", not yet registered in DECISIONS-INDEX). #7's convention is used only in its own e2e script. This feature converts only on the Live screen and does not change the contract
+- Status: Active
+- Affects: spec §3, spec §4.5, spec §7, #20, #21
 
-### D-15 Demo 的 Offer 和 Mandate 要怎麼對應到合約的 `Quote` 與 `Mandate` 結構？
-- 分支：金額單位與資料對應 > 結構對應
-- 回答：
-  - `offerId` 是 `keccak256(utf8(offer.id))`。
-  - `origin`／`destination` 用 mandate 的城市代碼（TPE／TYO），不用機場代碼。
-  - `departDay` 是 `offer.date` 的 UTC 午夜除以 86,400。`departFrom`／`departTo` 用同樣的換算方式。
-  - `cabin` 的對應：economy 是 0，premium 是 1，business 是 2。
-  - `refundable` 直接用 `offer.refundable`。
-  - `expiresAt` 是現在時間加 20 分鐘，和 Simulated 的 `validUntil` 一樣。
-  - `ticketWindow` 是 600 秒。
-  - `merchant` 是商家 bootstrap 帳號的 0x 地址（`pqcKeyStatus` 查得到它）。`agent` 依 D-09／D-10 的路徑填入。
-  - `mandateHash` 是現在 `signed.hash`（瀏覽器端算出的 SHA-256，32 bytes）。
-  - 鏈上 `maxTickets` 的值依 D-29 計算。
-  - 編碼全部走 `src/lib/escrow.ts`，不另外寫一套。
-- 依據：【程式碼】`contracts/FlightEscrow.sol:65-93`；`src/lib/escrow.ts:43-55`、`:108-118`；`src/lib/mandate.ts:34-47`；`src/app/checkout/page.tsx:46-55`；#7「city codes, not airport codes」
-- 信心：中
-- 影響程度：高（這些值直接進鏈上的簽章訊息，對應錯了 `book()` 會 revert）
-- 考慮過的其他選項：`ticketWindow` 設 120 秒（Demo 的節奏抓太緊，驗證步驟一卡住就可能過期）；`offerId` 直接塞 ASCII（長度不固定）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.5、#20、#21
+### D-15 How do the Demo's Offer and Mandate map to the contract's `Quote` and `Mandate` structs?
+- Branch: Amount units and data mapping > Struct mapping
+- Answer:
+  - `offerId` is `keccak256(utf8(offer.id))`.
+  - `origin`/`destination` use the mandate's city codes (TPE/TYO), not airport codes.
+  - `departDay` is the UTC midnight of `offer.date` divided by 86,400. `departFrom`/`departTo` use the same conversion.
+  - `cabin` mapping: economy is 0, premium is 1, business is 2.
+  - `refundable` uses `offer.refundable` directly.
+  - `expiresAt` is the current time plus 20 minutes, the same as the Simulated `validUntil`.
+  - `ticketWindow` is 600 seconds.
+  - `merchant` is the 0x address of the merchant's bootstrap account (`pqcKeyStatus` can look it up). `agent` is filled in following the path in D-09/D-10.
+  - `mandateHash` is the current `signed.hash` (the SHA-256 computed in the browser, 32 bytes).
+  - The on-chain `maxTickets` value is computed per D-29.
+  - All encoding goes through `src/lib/escrow.ts`, with no separate implementation.
+- Basis: [Code] `contracts/FlightEscrow.sol:65-93`; `src/lib/escrow.ts:43-55`, `:108-118`; `src/lib/mandate.ts:34-47`; `src/app/checkout/page.tsx:46-55`; #7 "city codes, not airport codes"
+- Confidence: Medium
+- Impact: High (these values go straight into the on-chain signed message; a wrong mapping makes `book()` revert)
+- Other options considered: set `ticketWindow` to 120 seconds (too tight for the Demo's pace; it could expire if the verification step stalls); put ASCII directly in `offerId` (variable length)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.5, #20, #21
 
-### D-16 「Ticketed」情境的 8 道關卡，哪幾道會送真交易？
-- 分支：情境對應 > Ticketed
-- 回答：
-  - `quote`：伺服器用商家金鑰，對鏈上格式的 Quote 做真的 ML-DSA-87 簽章，不送交易。
-  - `verify`：對 `0x…0a01` 的 `pqcVerify` 做 `eth_call`，屬於鏈上唯讀查詢，標「Live read」，沒有交易雜湊。
-  - `rules`：照舊用 `gate.ts` 在鏈下檢查。
-  - `lock`：**真交易**，`MsgExecuteEVM` → `book()`。
-  - `order`、`ticket`：照舊模擬 Duffel 與 PNR。
-  - `proof`：**真交易**，商家簽 TicketProof，送出 `confirmTicket()`。
-  - `release`：不另外送交易，顯示和 `proof` 同一筆雜湊，說明文字是「`Released` event」。
+### D-16 In the "Ticketed" scenario, which of the 8 gates send real transactions?
+- Branch: Scenario mapping > Ticketed
+- Answer:
+  - `quote`: the server makes a real ML-DSA-87 signature over the on-chain-format Quote with the merchant key. No transaction is sent.
+  - `verify`: an `eth_call` to `pqcVerify` at `0x…0a01`. This is an on-chain read-only query, labeled "Live read", with no transaction hash.
+  - `rules`: checked off-chain with `gate.ts` as before.
+  - `lock`: a **real transaction**, `MsgExecuteEVM` → `book()`.
+  - `order`, `ticket`: Duffel and PNR are simulated as before.
+  - `proof`: a **real transaction**. The merchant signs the TicketProof and `confirmTicket()` is sent.
+  - `release`: sends no extra transaction. It shows the same hash as `proof`, with the description "`Released` event".
 
-  所以 Ticketed 情境總共 2 筆真交易，加上 /mandate 的 3 筆（D-12）。
-- 依據：【程式碼】`src/app/checkout/page.tsx:61-166`；`contracts/FlightEscrow.sol:231-241`（`confirmTicket` 在同一筆交易裡放款）；#14「map the release step … to the Released event」
-- 信心：高
-- 影響程度：高（決定哪些步驟會送出真交易）
-- 考慮過的其他選項：`verify` 也送一筆交易（`pqcVerify` 是 view 函式，送交易沒有意義，還要付手續費）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §2、spec §3、spec §4.6、#21、#22、#23
+  So the Ticketed scenario has 2 real transactions in total, plus the 3 from /mandate (D-12).
+- Basis: [Code] `src/app/checkout/page.tsx:61-166`; `contracts/FlightEscrow.sol:231-241` (`confirmTicket` releases funds in the same transaction); #14 "map the release step … to the Released event"
+- Confidence: High
+- Impact: High (decides which steps send real transactions)
+- Other options considered: send a transaction for `verify` too (`pqcVerify` is a view function, so sending a transaction is pointless and costs a fee)
+- Conflict: None
+- Status: Active
+- Affects: spec §2, spec §3, spec §4.6, #21, #22, #23
 
-### D-17 「Fare jumps」在鏈上要呈現什麼？需求說「錢沒動」。
-- 分支：情境對應 > Fare jumps
-- 回答：商家照樣簽一份 US$428 的 quote，閘門在 `lock` 之前就擋下，**不送任何交易**。現在 Simulated 模式那筆「Backup on-chain check: overspend rejected」的假交易，在 Live 模式改成對 `book()` 做 `eth_call` 模擬：帶入 428 的 quote 與等額 value，從 lane 的 sender 發出，畫面顯示合約回傳 `FareOverCap(maxFareWei, priceWei)`，標「Live read」，不附雜湊。另外在檢查前後各讀一次 owner 的鏈上餘額，畫面顯示「Balance unchanged: x QOR」。不送一筆會 revert 的真交易，因為那樣會花手續費，錢就算動了。
-- 依據：【程式碼】`src/app/checkout/page.tsx:82-89`；`contracts/FlightEscrow.sol:202-203`、`:270`（`WrongPayment` 先檢查，接著才是 `FareOverCap`）
-- 信心：中
-- 影響程度：中（只有讀取，沒有外部副作用）
-- 考慮過的其他選項：送一筆會 revert 的 `book()` 拿到 explorer 連結（會花手續費，違反「錢沒動」）；什麼都不查（少了鏈上證據）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §2、spec §3、spec §4.6、#22
+### D-17 What should "Fare jumps" show on chain? The request says "money does not move".
+- Branch: Scenario mapping > Fare jumps
+- Answer: The merchant still signs a US$428 quote, and the gate blocks it before `lock`, **sending no transaction**. In Simulated mode there is a fake transaction "Backup on-chain check: overspend rejected". In Live mode it becomes an `eth_call` simulation of `book()`: it carries the 428 quote and an equal value, is sent from the lane's sender, and the screen shows the contract returning `FareOverCap(maxFareWei, priceWei)`, labeled "Live read", with no hash. We also read the owner's on-chain balance once before and once after the check, and the screen shows "Balance unchanged: x QOR". We do not send a real transaction that would revert, because it would cost a fee, and then the money would have moved.
+- Basis: [Code] `src/app/checkout/page.tsx:82-89`; `contracts/FlightEscrow.sol:202-203`, `:270` (`WrongPayment` is checked first, then `FareOverCap`)
+- Confidence: Medium
+- Impact: Medium (read only, no external side effect)
+- Other options considered: send a reverting `book()` to get an explorer link (costs a fee, violates "money does not move"); check nothing (loses the on-chain evidence)
+- Conflict: None
+- Status: Active
+- Affects: spec §2, spec §3, spec §4.6, #22
 
-### D-18 「Booking fails」在鏈上怎麼退款？用 `refund()` 還是 `cancel()`？
-- 分支：情境對應 > Booking fails
-- 回答：用 **`cancel()`**。流程：`lock` 真的鎖款 → `order` 模擬 Duffel 失敗 → 商家簽 `CancelProof{bookingId, reasonCode: 1}`（1 代表 offer_no_longer_available）→ 送出 `cancel()` 交易 → 合約發出 `Refunded(Cancelled)`。refund 步驟顯示 `cancel` 交易的雜湊，並讀一次 D-10 的退款地址餘額，確認錢回來了。`refund()` 要等 ticketWindow（至少 60 秒）過期才能呼叫，不適合 Demo 節奏，只留給 D-26 的事後清理。兩種模式的 `STEP_META.refund.msg` 都改成「`FlightEscrow.cancel()`」，因為 Simulated 本來就應該模仿真實流程。
-- 依據：【程式碼】`contracts/FlightEscrow.sol:247-264`；`src/lib/booking.ts:12`；`src/app/checkout/page.tsx:101-126`
-- 信心：高
-- 影響程度：高（會送出真的退款交易）
-- 考慮過的其他選項：`refund()` 加上把 ticketWindow 設成 60 秒並等待（Demo 要乾等一分鐘）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §2、spec §3、spec §4.6、#18、#23、#25
+### D-18 How does "Booking fails" refund on chain? `refund()` or `cancel()`?
+- Branch: Scenario mapping > Booking fails
+- Answer: Use **`cancel()`**. The flow: `lock` really locks the funds → `order` simulates a Duffel failure → the merchant signs `CancelProof{bookingId, reasonCode: 1}` (1 means offer_no_longer_available) → the `cancel()` transaction is sent → the contract emits `Refunded(Cancelled)`. The refund step shows the hash of the `cancel` transaction, and reads the balance of D-10's refund address once to confirm the money came back. `refund()` can be called only after the ticketWindow (at least 60 seconds) expires. That does not suit the Demo's pace, so it is kept only for D-26's cleanup. In both modes, `STEP_META.refund.msg` changes to "`FlightEscrow.cancel()`", because Simulated should imitate the real flow anyway.
+- Basis: [Code] `contracts/FlightEscrow.sol:247-264`; `src/lib/booking.ts:12`; `src/app/checkout/page.tsx:101-126`
+- Confidence: High
+- Impact: High (sends a real refund transaction)
+- Other options considered: `refund()` with ticketWindow set to 60 seconds and waiting (the Demo would wait a full minute for nothing)
+- Conflict: None
+- Status: Active
+- Affects: spec §2, spec §3, spec §4.6, #18, #23, #25
 
-### D-19 `confirmTicket()` 和 `cancel()` 由誰送出交易？
-- 分支：情境對應 > proof 的提交者
-- 回答：合約允許任何人呼叫這兩個函式，權限只來自商家簽章。所以由伺服器用 **agent 的 coin-60 EOA** 送出，這把金鑰和 #13 `evm:check` 規劃的送件角色一致，商家的 EVM signer 不需要另外補款。畫面上的 actor 仍然標「Merchant」，因為簽章是商家的，細節列加註「submitted by agent」。這把 EOA 送 EVM 交易需要哪些前置條件（PQC 註冊、window），由 D-11 的探測確認。
-- 依據：【程式碼】`contracts/FlightEscrow.sol:229-254`（兩個函式都沒有檢查 `msg.sender`）；ticket/13 `scripts/evm/check.ts` 的 `SENDING_ROLES = ["owner", "agent"]`
-- 信心：中
-- 影響程度：高（會送出真交易）
-- 考慮過的其他選項：商家自己的 EVM signer 送出（要另外補款，還要處理 window）；透過 `MsgExecuteEVM` 送出（`allowedEvmCalls` 只放行 `book()`，見 D-13）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.3、spec §4.6、#17、#21、#23
+### D-19 Who sends the transactions for `confirmTicket()` and `cancel()`?
+- Branch: Scenario mapping > Submitter of the proof
+- Answer: The contract lets anyone call these two functions. The authority comes only from the merchant's signature. So the server sends them with the **agent's coin-60 EOA**. This key matches the sending role planned by #13 `evm:check`, and the merchant's EVM signer does not need extra funding. On screen the actor is still labeled "Merchant", because the signature is the merchant's, and the detail row adds "submitted by agent". The preconditions for this EOA to send EVM transactions (PQC registration, window) are confirmed by the D-11 probe.
+- Basis: [Code] `contracts/FlightEscrow.sol:229-254` (neither function checks `msg.sender`); ticket/13 `scripts/evm/check.ts` `SENDING_ROLES = ["owner", "agent"]`
+- Confidence: Medium
+- Impact: High (sends real transactions)
+- Other options considered: send with the merchant's own EVM signer (needs extra funding and window handling); send through `MsgExecuteEVM` (`allowedEvmCalls` allows only `book()`, see D-13)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.3, spec §4.6, #17, #21, #23
 
-### D-20 畫面上的來源標章要怎麼分？需求說真交易的步驟不能再標「Simulated tx」。
-- 分支：畫面標籤 > 標章
-- 回答：`SourceTag` 從原本的真／假兩種，改成四種：
-  - 「Real crypto」：在瀏覽器裡實際算出的簽章或加密。
-  - 「Live tx · diana」：已經上鏈的交易，點了會開 explorer。
-  - 「Live read」：`eth_call` 或 REST 唯讀查詢的結果。
-  - 「Simulated tx」：模擬的交易。
+### D-20 How are the source badges on screen split? The request says steps with real transactions can no longer be labeled "Simulated tx".
+- Branch: On-screen labels > Badges
+- Answer: `SourceTag` changes from the original two kinds (real/fake) to four:
+  - "Real crypto": a signature or encryption actually computed in the browser.
+  - "Live tx · diana": a transaction that is on chain. Clicking it opens the explorer.
+  - "Live read": the result of an `eth_call` or REST read-only query.
+  - "Simulated tx": a simulated transaction.
 
-  只有廣播後 code 為 0，而且（authenticator lane 下）執行結果也成功的交易，才能標「Live tx」。失敗的交易顯示鏈上回傳的錯誤碼，不標「Live tx」。
-- 依據：【程式碼】`src/components/ui.tsx:37-39`；`src/app/checkout/page.tsx:21`、`:274`
-- 信心：中
-- 影響程度：中（只影響畫面，但關係到誠實標示）
-- 考慮過的其他選項：只拿掉「Simulated tx」不加新標章（評審看不出哪些是真的）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §1、spec §2、spec §3、spec §4.7、#18
+  Only a transaction whose code is 0 after broadcast, and (on the authenticator lane) whose execution also succeeded, can be labeled "Live tx". A failed transaction shows the error code returned by the chain and is not labeled "Live tx".
+- Basis: [Code] `src/components/ui.tsx:37-39`; `src/app/checkout/page.tsx:21`, `:274`
+- Confidence: Medium
+- Impact: Medium (affects only the screen, but it is about honest labeling)
+- Other options considered: only remove "Simulated tx" without adding new badges (the judges cannot tell which are real)
+- Conflict: None
+- Status: Active
+- Affects: spec §1, spec §2, spec §3, spec §4.7, #18
 
-### D-21 除了標章之外，還有哪些寫死的「simulated」文字要跟著模式改？
-- 分支：畫面標籤 > 文字
-- 回答：
-  - `/checkout` 側欄的「Chain txs are simulated in this demo; signatures are real.」
-  - `/ticket` Proofs 區塊的說明，以及「Escrow payment」與「Payout」兩列的 `real` 旗標（改成看交易本身是不是 live，「Payout」的說明改成「`Released` event · `confirmTicket()`」）。
-  - WalletModal 的標章（D-06）。
-  - `/checkout` 側欄的 Escrow 地址（Live 模式顯示 D-02 的地址）。
+### D-21 Besides the badges, which other hard-coded "simulated" texts need to follow the mode?
+- Branch: On-screen labels > Text
+- Answer:
+  - The `/checkout` sidebar text "Chain txs are simulated in this demo; signatures are real."
+  - The description in the `/ticket` Proofs section, and the `real` flag on the "Escrow payment" and "Payout" rows (change it to depend on whether the transaction itself is live; the "Payout" description becomes "`Released` event · `confirmTicket()`").
+  - The WalletModal badge (D-06).
+  - The Escrow address in the `/checkout` sidebar (Live mode shows the address from D-02).
 
-  `/drill` 不在本功能範圍，Live 模式下仍維持模擬，原本「Transactions are simulated」的說明保留。
-- 依據：【程式碼】`grep` 結果：`src/app/checkout/page.tsx:335`、`src/app/ticket/page.tsx:34-36`、`:98`、`src/components/WalletModal.tsx:71`、`src/app/drill/page.tsx:183`
-- 信心：高
-- 影響程度：低（只改文字）
-- 考慮過的其他選項：drill 也一起改成 Live（屬於 FLOW 接上順序的第 4 步，不是本功能）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.7、spec §6、#21
+  `/drill` is out of scope for this feature. It stays simulated in Live mode, and the original "Transactions are simulated" text is kept.
+- Basis: [Code] `grep` results: `src/app/checkout/page.tsx:335`, `src/app/ticket/page.tsx:34-36`, `:98`, `src/components/WalletModal.tsx:71`, `src/app/drill/page.tsx:183`
+- Confidence: High
+- Impact: Low (text changes only)
+- Other options considered: change drill to Live as well (it is step 4 in FLOW's order of connecting real services, not this feature)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.7, spec §6, #21
 
-### D-22 `ChainTx` 和 `BookingStep` 的資料形狀要怎麼擴充？
-- 分支：畫面標籤 > 資料形狀
-- 回答：`ChainTx` 加上 `source: "simulated" | "live"`、`explorerUrl?: string`、`lane?: "cosmos" | "evm"`。`BookingStep` 加上 `source?` 和 `explorerUrl?`；Live read 步驟另外帶 `readResult?: string`。`makeTx()` 保留，只用在 Simulated 模式。Live 的交易紀錄由 API 回應組成。sessionStorage 的 key 維持 `flygate-demo-v1`，新欄位都有預設值，舊資料還原時會由 `initialState()` 補齊。
-- 依據：【程式碼】`src/lib/types.ts:79-121`；`src/lib/store.tsx:36`、`:87`
-- 信心：高
-- 影響程度：低（只存在瀏覽器的 sessionStorage，不是公開格式）
-- 考慮過的其他選項：把 key 升到 v2（會讓 presenter 正在進行的 Demo 狀態全部清空，沒有必要）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.7、#18
+### D-22 How are the data shapes of `ChainTx` and `BookingStep` extended?
+- Branch: On-screen labels > Data shape
+- Answer: `ChainTx` gains `source: "simulated" | "live"`, `explorerUrl?: string` and `lane?: "cosmos" | "evm"`. `BookingStep` gains `source?` and `explorerUrl?`. Live read steps also carry `readResult?: string`. `makeTx()` stays and is used only in Simulated mode. Live transaction records are built from API responses. The sessionStorage key stays `flygate-demo-v1`. The new fields all have defaults, and old data is filled in by `initialState()` when restored.
+- Basis: [Code] `src/lib/types.ts:79-121`; `src/lib/store.tsx:36`, `:87`
+- Confidence: High
+- Impact: Low (lives only in the browser's sessionStorage, not a public format)
+- Other options considered: bump the key to v2 (would wipe the whole Demo state the presenter has in progress, which is unnecessary)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.7, #18
 
-### D-23 交易的 explorer 連結長什麼樣子？Cosmos 交易和 EVM 交易的雜湊格式不同怎麼辦？
-- 分支：畫面標籤 > explorer 連結
-- 回答：一律用 `${QORE_EXPLORER_URL}/tx/${hash}`，base URL 由 `/api/live/status` 提供，預設 `https://explore.qore.network`。Cosmos 交易（link、window、`MsgExecuteEVM`）用 Cosmos 交易雜湊；一般 EVM 交易（`setMandate`、`confirmTicket`、`cancel`）用 0x 雜湊。explorer 認不認 0x 雜湊，由 D-11 的探測確認；不認的話，改用該筆 EVM 交易所在 Cosmos 交易的雜湊。`HashText` 有 `explorerUrl` 時變成連結，tooltip 提醒「Explorer: switch to Testnet」。
-- 依據：【程式碼】`scripts/bootstrap/report.ts:18-21`（已經實測過 `/tx/{hash}` 路由，也知道要用 cookie 切到測試網）
-- 信心：中
-- 影響程度：低（連結格式隨時可以改）
-- 考慮過的其他選項：用 SDK 的 `explorerTxUrl`（要先在 network 設定裡填 explorerUrl，效果一樣，多一層設定）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.7、#17、#18
+### D-23 What does a transaction's explorer link look like? Cosmos and EVM transactions have different hash formats. What do we do?
+- Branch: On-screen labels > Explorer link
+- Answer: Always use `${QORE_EXPLORER_URL}/tx/${hash}`. The base URL comes from `/api/live/status`, and defaults to `https://explore.qore.network`. Cosmos transactions (link, window, `MsgExecuteEVM`) use the Cosmos transaction hash. Plain EVM transactions (`setMandate`, `confirmTicket`, `cancel`) use the 0x hash. Whether the explorer recognizes 0x hashes is confirmed by the D-11 probe. If it does not, use the hash of the Cosmos transaction that contains that EVM transaction. `HashText` becomes a link when it has an `explorerUrl`, and the tooltip reminds the user: "Explorer: switch to Testnet".
+- Basis: [Code] `scripts/bootstrap/report.ts:18-21` (the `/tx/{hash}` route has been tested, and we already know to use a cookie to switch to the testnet)
+- Confidence: Medium
+- Impact: Low (the link format can be changed at any time)
+- Other options considered: use the SDK's `explorerTxUrl` (needs explorerUrl set in the network config first; the result is the same with one more layer of config)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.7, #17, #18
 
-### D-24 Live／Simulated 切換鈕放在哪裡？預設哪一個？
-- 分支：切換與退回 > 位置與預設
-- 回答：放在 Demo 控制台（PresenterPanel）的「Chain」區塊，做成 Simulated／Live 兩段切換，存在 `DemoState.mode`，**預設是 Simulated**。`/api/live/status` 回報不可用時，Live 選項停用，並顯示原因（D-27）。Live 模式下，Header 加一個小標章「Live · diana」，讓評審隨時知道現在是哪個模式。
-- 依據：【假設】`src/components/PresenterPanel.tsx` 已經有 scenario 和 speed 兩個 presenter 設定，放在這裡最自然
-- 信心：中
-- 影響程度：低（只影響畫面）
-- 考慮過的其他選項：放在 Header 讓所有人都看得到（會干擾訂票網站的外觀）；用網址參數 `?live=1`（重新整理就不見，容易忘記）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §2、spec §3、spec §4.8、#19
+### D-24 Where does the Live/Simulated switch go? Which is the default?
+- Branch: Switch and fallback > Position and default
+- Answer: Put it in the "Chain" section of the Demo console (PresenterPanel), as a two-segment Simulated/Live toggle stored in `DemoState.mode`. **The default is Simulated.** When `/api/live/status` reports unavailable, the Live option is disabled and shows the reason (D-27). In Live mode, the Header gets a small badge "Live · diana", so the judges always know which mode it is.
+- Basis: [Assumption] `src/components/PresenterPanel.tsx` already has two presenter settings, scenario and speed, so this is the most natural place
+- Confidence: Medium
+- Impact: Low (affects only the screen)
+- Other options considered: put it in the Header so everyone can see it (would disturb the look of the booking site); use a URL parameter `?live=1` (disappears on refresh and is easy to forget)
+- Conflict: None
+- Status: Active
+- Affects: spec §2, spec §3, spec §4.8, #19
 
-### D-25 可以在流程中途切換模式嗎？已經簽好的 mandate 怎麼處理？
-- 分支：切換與退回 > 切換時機
-- 回答：booking 進行中、或簽章視窗打開時，切換鈕鎖住。`SignedMandate` 加上 `mode` 欄位。切換模式之後，`/checkout` 發現 `signed.mode !== state.mode`，就顯示空狀態「Re-sign your mandate in Live mode」，不會拿模擬的 mandate 去送真交易。Reset demo 時保留 mode，和 presenter 的其他設定一樣，避免每次重來都要重新切換。
-- 依據：【假設】`src/lib/store.tsx:120-124`（目前的 reset 會把所有狀態清回初始值）
-- 信心：中
-- 影響程度：中（避免模擬 mandate 和真交易混在一起）
-- 考慮過的其他選項：切換時自動補簽 Live mandate（會在 presenter 沒注意時送出交易）；Reset 時也把 mode 重設回 Simulated（presenter 容易忘記切回來）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.4、spec §4.8、#19、#20
+### D-25 Can the mode be switched mid-flow? What happens to a mandate that is already signed?
+- Branch: Switch and fallback > Switch timing
+- Answer: The switch is locked while a booking is in progress or while the signing window is open. `SignedMandate` gains a `mode` field. After the mode is switched, if `/checkout` finds `signed.mode !== state.mode`, it shows the empty state "Re-sign your mandate in Live mode". It will not use a simulated mandate to send real transactions. Reset demo keeps the mode, like the other presenter settings, so the presenter does not have to switch again every time.
+- Basis: [Assumption] `src/lib/store.tsx:120-124` (the current reset clears all state back to its initial values)
+- Confidence: Medium
+- Impact: Medium (keeps simulated mandates and real transactions from mixing)
+- Other options considered: automatically sign a Live mandate on switch (would send transactions without the presenter noticing); also reset the mode to Simulated on Reset (the presenter easily forgets to switch back)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.4, spec §4.8, #19, #20
 
-### D-26 測試網出問題時，怎麼「切回模擬版，Demo 照常跑完」？錢已經鎖在合約裡的話怎麼辦？
-- 分支：切換與退回 > 退回行為
-- 回答：**不做無聲的自動退回**。Live 步驟遇到 30 秒逾時、RPC 錯誤或 revert 時，該步驟標成 failed，並顯示鏈上錯誤碼。callout 提供一個按鈕「Finish in Simulated mode」，按下後切到 Simulated，從失敗的那一步接著跑完。之後的步驟標「Simulated tx」，已經上鏈的步驟保留「Live tx」。/mandate 也一樣，失敗時提供「Sign in Simulated mode instead」。如果失敗發生在 `lock` 成功之後，合約裡的錢會停在 Locked 狀態。畫面要顯示 bookingId，並提示「Refunds after the ticket window」。另外新增 `pnpm live:sweep`，找出已經過了期限、還在 Locked 的 booking，逐一呼叫 `refund()`，錢一律退回 owner。
-- 依據：【假設】需求只寫了「切回模擬版」，沒有說要自動還是手動。合約 `refund()` 任何人都能呼叫（`contracts/FlightEscrow.sol:258-264`）
-- 信心：中
-- 影響程度：高（錢可能卡在合約裡，事後清理也要送真交易）
-- 考慮過的其他選項：失敗時自動無聲改成模擬（評審會以為後面的步驟也是真的）；失敗就停下來不讓 Demo 繼續（違反需求）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §1、spec §2、spec §3、spec §4.8、spec §7、#20、#24、#25
+### D-26 When the testnet has problems, how do we "switch back to simulated and finish the Demo as usual"? What if money is already locked in the contract?
+- Branch: Switch and fallback > Fallback behavior
+- Answer: **No silent automatic fallback.** When a Live step hits a 30-second timeout, an RPC error or a revert, that step is marked failed and shows the on-chain error code. The callout offers a button, "Finish in Simulated mode". Pressing it switches to Simulated and continues from the failed step to the end. The later steps are labeled "Simulated tx", and steps already on chain keep "Live tx". /mandate does the same, offering "Sign in Simulated mode instead" on failure. If the failure happens after `lock` succeeded, the money in the contract stays in the Locked state. The screen must show the bookingId and the hint "Refunds after the ticket window". We also add `pnpm live:sweep`, which finds bookings that are past their deadline and still Locked, and calls `refund()` on each. The money always goes back to the owner.
+- Basis: [Assumption] The request only says "switch back to simulated" and does not say whether it is automatic or manual. The contract's `refund()` can be called by anyone (`contracts/FlightEscrow.sol:258-264`)
+- Confidence: Medium
+- Impact: High (money can get stuck in the contract, and the cleanup also sends real transactions)
+- Other options considered: automatically and silently switch to simulated on failure (the judges would think the later steps are real too); stop on failure and do not let the Demo continue (violates the request)
+- Conflict: None
+- Status: Active
+- Affects: spec §1, spec §2, spec §3, spec §4.8, spec §7, #20, #24, #25
 
-### D-27 `/api/live/status` 要檢查哪些東西，才判定 Live 可用？
-- 分支：切換與退回 > 可用性檢查
-- 回答：
-  - `LIVE_MODE=on`。
-  - 三組助記詞都在。
-  - D-02 的合約地址檢查都通過。
-  - EVM chain id 是 9800。
-  - 商家的 `pqcKeyStatus` 回傳 registered、algorithmId 為 1、possessionProven 為 true，而且公鑰和商家助記詞推導出來的一致。
-  - owner 餘額夠付一張上限票價加手續費。
-  - relayer 和會送件的 signer 都有餘額。
+### D-27 What does `/api/live/status` check before it judges Live available?
+- Branch: Switch and fallback > Availability check
+- Answer:
+  - `LIVE_MODE=on`.
+  - All three mnemonics are present.
+  - All of D-02's contract address checks pass.
+  - The EVM chain id is 9800.
+  - The merchant's `pqcKeyStatus` returns registered, algorithmId 1 and possessionProven true, and the public key matches the one derived from the merchant mnemonic.
+  - The owner's balance is enough to pay for one cap-priced ticket plus fees.
+  - The relayer and the signer that sends transactions both have a balance.
 
-  結果快取 30 秒，只回傳公開的地址和失敗原因。讀取時，遇到限流的重試方式沿用 bootstrap 的 `retrying`。
-- 依據：【程式碼】ticket/13 `scripts/evm/check.ts`（同一組檢查的先例）；`scripts/bootstrap/chain.ts:46-64`
-- 信心：高
-- 影響程度：中（只讀不寫）
-- 考慮過的其他選項：只檢查合約地址（餘額不夠時，要等到 `book()` 才會失敗）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.8、#19
+  The result is cached for 30 seconds and returns only public addresses and failure reasons. When reading, retries on rate limits reuse bootstrap's `retrying`.
+- Basis: [Code] ticket/13 `scripts/evm/check.ts` (precedent for the same set of checks); `scripts/bootstrap/chain.ts:46-64`
+- Confidence: High
+- Impact: Medium (read only, no writes)
+- Other options considered: check only the contract address (when the balance is not enough, it fails only at `book()`)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.8, #19
 
-### D-28 React StrictMode 在開發模式會讓 effect 跑兩次，再加上重新整理、重複點擊，會不會重複廣播？
-- 分支：冪等與跨回合 > 重複廣播
-- 回答：三道防線。(1) **廣播一律不重試**，只有讀取可以重試，沿用 bootstrap 的規則。(2) 伺服器在記憶體裡用 `(step, bookingId)` 當 key 存冪等表，同一個 key 再進來時，直接回傳上次的結果，不重送。`bookingId` 在送出前就能從 quote 算出來（`escrow.ts` 的 `bookingId()`）。(3) client 把步驟的 running 狀態和 bookingId 存在 sessionStorage。重新整理後，向伺服器查這筆 booking 目前的狀態（從 `Booked`、`Released`、`Refunded` 事件推導），而不是再送一次。
-- 依據：【程式碼】`scripts/bootstrap/chain.ts:52-56`（「Never wrap a broadcast」）；`src/app/checkout/page.tsx:181-186`（effect 的 cleanup 只設 `cancelled` 旗標，攔不住已經送出的 fetch）；`src/lib/escrow.ts:130-133`
-- 信心：高
-- 影響程度：高（重複送出就是重複付款，或被拒絕但照樣扣手續費）
-- 考慮過的其他選項：只靠 client 端的旗標（StrictMode 和多個分頁都攔不住）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.9、spec §5、#20、#21、#24
+### D-28 React StrictMode runs effects twice in development, and there are also refreshes and repeated clicks. Could a broadcast be sent twice?
+- Branch: Idempotency and cross-round > Duplicate broadcast
+- Answer: Three layers of defense. (1) **Broadcasts are never retried.** Only reads can be retried, reusing bootstrap's rule. (2) The server keeps an idempotency table in memory keyed by `(step, bookingId)`. When the same key comes in again, it returns the previous result directly and does not resend. `bookingId` can be computed from the quote before sending (`bookingId()` in `escrow.ts`). (3) The client stores each step's running state and the bookingId in sessionStorage. After a refresh, it asks the server for the booking's current state (derived from the `Booked`, `Released` and `Refunded` events) instead of sending again.
+- Basis: [Code] `scripts/bootstrap/chain.ts:52-56` ("Never wrap a broadcast"); `src/app/checkout/page.tsx:181-186` (the effect cleanup only sets a `cancelled` flag, which cannot stop a fetch that was already sent); `src/lib/escrow.ts:130-133`
+- Confidence: High
+- Impact: High (a duplicate send means a duplicate payment, or a rejected one that still costs fees)
+- Other options considered: rely only on a client-side flag (StrictMode and multiple tabs both defeat it)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.9, spec §5, #20, #21, #24
 
-### D-29 合約的 `ticketsUsed` 在重設 mandate 時會保留，也沒有查詢函式。Demo 跑第二輪時，`book()` 會因為 `TicketQuotaExhausted` 失敗，怎麼辦？
-- 分支：冪等與跨回合 > 票數額度
-- 回答：每次在 Live 模式簽 mandate 時，伺服器從 `FLIGHT_ESCROW_DEPLOY_BLOCK` 起算出這個 agent 地址目前用掉的張數 `used`：EOA 通道的 `book()` 用 `eth_getLogs` 查 `Booked` 事件；authenticator 通道的 `book()`（`MsgExecuteEVM`）不會留下 `eth_getLogs` 查得到的 log，所以另外用 Cosmos tx search（`message.sender=<owner qor1>`）讀 owner 帳號成功執行的 `MsgExecuteEVM`，從 `book()` calldata 算出 bookingId。兩者合併去重，再扣掉已 `Refunded` 的。鏈上的 `maxTickets` 設成 `used + mandate.maxTickets`，畫面仍顯示「1 ticket」。log 或交易紀錄查不到時（例如 RPC 限制查詢範圍、節點已刪除舊區塊），Live 簽署直接失敗並說明原因，不要猜一個數字。查 booking 狀態（#24）也用同樣方式找 authenticator 通道的訂位。
-- 原答案：每次在 Live 模式簽 mandate 時，伺服器用 `eth_getLogs` 從 `FLIGHT_ESCROW_DEPLOY_BLOCK` 開始，查出這個 agent 地址的 `Booked` 事件，減掉已經 `Refunded` 的，算出目前用掉的張數 `used`。鏈上的 `maxTickets` 設成 `used + mandate.maxTickets`，畫面仍顯示「1 ticket」。這樣每一輪 Demo，剛好只能再買 `mandate.maxTickets` 張，「不能買兩次」的說法依然成立。log 查不到時（例如 RPC 限制查詢範圍），Live 簽署直接失敗並說明原因，不要猜一個數字。
-- 依據：【實測】diana 上 authenticator 通道的 `book()`（tx `BECF62A7…`，區塊 10782379）沒有 `eth_getLogs` 查得到的 `Booked`，下一輪 `book()`（tx `956D47E9…`）因此 revert `TicketQuotaExhausted(1)`；原依據【假設】`contracts/FlightEscrow.sol:111`（`ticketsUsed` 在重設時保留）、`:126`（`mandates` 是 internal，沒有 getter）、`:216-217`
-- 信心：高（修正後在 diana 唯讀驗證：`used = 1`，11/26 的訂位查得到 `Released`）
-- 影響程度：高（會寫入鏈上的 mandate 資料，算錯就會讓 agent 多買或買不到）
-- 考慮過的其他選項：請 #7 加一個 `ticketsUsed(agent)` view 函式（要改已經完成測試的合約，屬於跨功能）；每輪 Demo 換一個新的 owner 帳號（要重跑水龍頭）；把鏈上 `maxTickets` 設一個很大的數字（等於讓鏈上的張數限制失效）
-- 衝突：無
-- 狀態：已修正
-- 影響到：spec §3、spec §4.4、spec §7、#20、commit 880cb36（Live: count and find book() calls sent through the linked agent key）
+### D-29 The contract's `ticketsUsed` is kept when a mandate is reset, and there is no query function. In the Demo's second round, `book()` fails with `TicketQuotaExhausted`. What do we do?
+- Branch: Idempotency and cross-round > Ticket quota
+- Answer: Each time a mandate is signed in Live mode, the server computes the number of tickets this agent address has used so far, `used`, starting from `FLIGHT_ESCROW_DEPLOY_BLOCK`. For `book()` on the EOA lane, it queries the `Booked` event with `eth_getLogs`. A `book()` on the authenticator lane (`MsgExecuteEVM`) leaves no log that `eth_getLogs` can find. So it also uses the Cosmos tx search (`message.sender=<owner qor1>`) to read the `MsgExecuteEVM` transactions the owner account executed successfully, and works out the bookingId from the `book()` calldata. The two sets are merged and deduplicated, then the ones already `Refunded` are subtracted. The on-chain `maxTickets` is set to `used + mandate.maxTickets`, and the screen still shows "1 ticket". If the logs or transaction history cannot be queried (for example the RPC limits the query range, or the node has deleted old blocks), Live signing fails right away and explains why. Do not guess a number. The booking-state query (#24) finds authenticator-lane bookings the same way.
+- Original answer: Each time a mandate is signed in Live mode, the server uses `eth_getLogs` from `FLIGHT_ESCROW_DEPLOY_BLOCK` to find this agent address's `Booked` events, subtracts the ones already `Refunded`, and computes the number of tickets used so far, `used`. The on-chain `maxTickets` is set to `used + mandate.maxTickets`, and the screen still shows "1 ticket". This way each Demo round can buy exactly `mandate.maxTickets` more tickets, and the claim "cannot buy twice" still holds. If the logs cannot be queried (for example the RPC limits the query range), Live signing fails right away and explains why. Do not guess a number.
+- Basis: [Measured] On diana, the authenticator lane's `book()` (tx `BECF62A7…`, block 10782379) has no `Booked` that `eth_getLogs` can find, so the next round's `book()` (tx `956D47E9…`) reverted with `TicketQuotaExhausted(1)`. Original basis [Assumption]: `contracts/FlightEscrow.sol:111` (`ticketsUsed` is kept on reset), `:126` (`mandates` is internal, with no getter), `:216-217`
+- Confidence: High (after the correction, verified read-only on diana: `used = 1`, and the 11/26 booking is found as `Released`)
+- Impact: High (writes the on-chain mandate data; a wrong count lets the agent buy too many or none)
+- Other options considered: ask #7 to add a `ticketsUsed(agent)` view function (needs a change to the already tested contract, which is cross-feature); use a new owner account for every Demo round (needs the faucet again); set the on-chain `maxTickets` to a very large number (makes the on-chain ticket limit ineffective)
+- Conflict: None
+- Status: Corrected
+- Affects: spec §3, spec §4.4, spec §7, #20, commit 880cb36 (Live: count and find book() calls sent through the linked agent key)
 
-### D-30 Live 交易要等多久？Demo 的節奏和動畫速度怎麼維持？
-- 分支：冪等與跨回合 > 等待與節奏
-- 回答：每筆交易都等到上鏈才算完成（SDK 廣播後會等待；diana 約 1 秒出塊）。每個步驟保留原本 `wait()` 的最短動畫時間，畫面節奏和 Simulated 差不多。每一步最多等 30 秒，逾時就進入 D-26 的退回流程。Speed 設定在 Live 模式只影響動畫，不影響鏈上的等待時間。
-- 依據：【文件】`docs/FLOW.md`「diana 測試網實測記錄」（出塊約 1.03 秒）；#2 user story 21
-- 信心：高
-- 影響程度：低（只影響畫面節奏）
-- 考慮過的其他選項：不等上鏈，廣播送出就顯示雜湊（交易之後失敗時，畫面會是錯的）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.9、#20、#21、#24
+### D-30 How long do Live transactions wait? How do we keep the Demo's pace and animation speed?
+- Branch: Idempotency and cross-round > Waiting and pace
+- Answer: Every transaction counts as complete only once it is on chain (the SDK waits after broadcast; diana produces a block about every second). Each step keeps the original minimum animation time from `wait()`, so the pace on screen is about the same as Simulated. Each step waits at most 30 seconds, and on timeout it enters D-26's fallback flow. In Live mode, the Speed setting affects only the animation, not the on-chain wait time.
+- Basis: [Docs] `docs/FLOW.md` "diana testnet measurements" (block time about 1.03 seconds); #2 user story 21
+- Confidence: High
+- Impact: Low (affects only the on-screen pace)
+- Other options considered: do not wait for on-chain inclusion and show the hash once broadcast (the screen would be wrong if the transaction fails later)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.9, #20, #21, #24
 
-### D-31 需求說要「改寫 `src/lib/chain.ts`，畫面元件盡量不改」，程式結構怎麼切？
-- 分支：程式結構 > 模組邊界
-- 回答：`src/lib/chain.ts` 只留在瀏覽器也能安全使用的內容：常數、`shortAddr`、模擬用的 helper，再加一個 `ChainPort` 介面，提供 `setupMandate`、`lockFunds`、`confirmTicket`、`cancelBooking`、`checkFareCap`、`status` 這些操作。這個介面有兩份實作：`simulatedChain` 用 `makeTx`；`liveChain` 用 fetch 呼叫 `/api/live/*`。頁面依 `state.mode` 取得對應的實作，`checkout` 和 `mandate` 頁面只改 `switch` 裡跟鏈有關的幾個 case。伺服器端放在 `src/server/live/`（D-07），可以 import `src/lib/escrow.ts` 和 `scripts/bootstrap/chain.ts` 的純函式，但**不能** import `scripts/bootstrap/env.ts`，因為那支會產生並寫入助記詞。
-- 依據：【程式碼】`src/lib/chain.ts`；`src/app/checkout/page.tsx:61-166`；`src/app/mandate/page.tsx:40-61`；`scripts/bootstrap/env.ts:58-93`（`loadEnv` 會寫檔）
-- 信心：中
-- 影響程度：中（決定程式結構，但只在本功能範圍內）
-- 考慮過的其他選項：每個頁面直接 fetch 各自的 API（模式判斷會散在各頁）；把整個 SDK 用動態 `import()` 載進瀏覽器（違反 D-05）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §4.2、spec §4.10、#18、#19
+### D-31 The request says to "rewrite `src/lib/chain.ts` and change UI components as little as possible". How is the code structure split?
+- Branch: Code structure > Module boundary
+- Answer: `src/lib/chain.ts` keeps only what is also safe to use in the browser: constants, `shortAddr`, the simulation helpers, plus a `ChainPort` interface that provides the operations `setupMandate`, `lockFunds`, `confirmTicket`, `cancelBooking`, `checkFareCap` and `status`. The interface has two implementations: `simulatedChain` uses `makeTx`; `liveChain` uses fetch to call `/api/live/*`. Pages get the matching implementation from `state.mode`, and the `checkout` and `mandate` pages change only the chain-related cases in their `switch`. The server side lives in `src/server/live/` (D-07). It may import the pure functions in `src/lib/escrow.ts` and `scripts/bootstrap/chain.ts`, but it **must not** import `scripts/bootstrap/env.ts`, because that file generates and writes mnemonics.
+- Basis: [Code] `src/lib/chain.ts`; `src/app/checkout/page.tsx:61-166`; `src/app/mandate/page.tsx:40-61`; `scripts/bootstrap/env.ts:58-93` (`loadEnv` writes files)
+- Confidence: Medium
+- Impact: Medium (decides the code structure, but only within this feature's scope)
+- Other options considered: each page fetches its own API directly (the mode checks would be scattered across pages); load the whole SDK into the browser with a dynamic `import()` (violates D-05)
+- Conflict: None
+- Status: Active
+- Affects: spec §4.2, spec §4.10, #18, #19
 
-### D-32 商家在 Live 模式用哪一把 ML-DSA-87 金鑰簽 quote 和各種 proof？
-- 分支：程式結構 > 商家金鑰
-- 回答：用 `derivePqcCanonical(merchantQor1, MERCHANT_MNEMONIC)` 推導出來的金鑰對，也就是 bootstrap 註冊上鏈、`pqcKeyStatus` 查得到的那一把。簽章時直接把它的 secretKey 交給 `src/lib/escrow.ts` 的 `signMessage`，**不用** `merchantKeys(seed)`，那個函式只給 ffi 測試的固定 seed 用。D-11 的探測要確認：noble 的簽章能被鏈上查到的公鑰驗過（呼叫 `verifyMessage`，並對 `pqcVerify` 做 `eth_call`）。
-- 依據：【程式碼】`src/lib/escrow.ts:154-169`；`scripts/bootstrap/chain.ts:40-44`；ticket/13 `scripts/evm/check.ts`（比對 `pqcKeyStatus` 的公鑰和 `derivePqcCanonical` 的結果）
-- 信心：中
-- 影響程度：高（用錯金鑰，所有 `book()` 都會因為 `InvalidSignature` 失敗）
-- 考慮過的其他選項：另外設一個 `MERCHANT_MLDSA_SEED`（#13 已經明確取消這個做法）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.3、spec §4.5、#17、#21
+### D-32 Which ML-DSA-87 key does the merchant use in Live mode to sign the quote and the various proofs?
+- Branch: Code structure > Merchant key
+- Answer: Use the key pair derived by `derivePqcCanonical(merchantQor1, MERCHANT_MNEMONIC)`, which is the one bootstrap registered on chain and `pqcKeyStatus` can look up. When signing, pass its secretKey directly to `signMessage` in `src/lib/escrow.ts`. **Do not use** `merchantKeys(seed)`, which is only for the fixed seed in ffi tests. The D-11 probe must confirm that a noble signature can be verified by the public key found on chain (call `verifyMessage`, and do an `eth_call` to `pqcVerify`).
+- Basis: [Code] `src/lib/escrow.ts:154-169`; `scripts/bootstrap/chain.ts:40-44`; ticket/13 `scripts/evm/check.ts` (compares the `pqcKeyStatus` public key against the result of `derivePqcCanonical`)
+- Confidence: Medium
+- Impact: High (with the wrong key, every `book()` fails with `InvalidSignature`)
+- Other options considered: add a separate `MERCHANT_MLDSA_SEED` (#13 explicitly dropped this approach)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.3, spec §4.5, #17, #21
 
-### D-33 沒有可以放進 CI 的測試網，要怎麼測？
-- 分支：測試與範圍外 > 測試策略
-- 回答：
-  - (1) 用 `node:test` 搭配 `tsx --test`，沿用 ticket/13 的 `test:scripts` 寫法，測純函式：Offer／Mandate 對應到合約結構、US$ 換算 wei／uqor、情境對應的步驟與呼叫清單、explorer URL。
-  - (2) 寫一份 `FakeChain` 實作伺服器端的鏈介面，用來測 route handler 的流程：Ticketed 剛好 2 筆廣播、Fare jumps 0 筆廣播加 1 次讀取、Booking fails 是 `book` 加 `cancel`、同一個冪等 key 送兩次只廣播一次、合約地址缺少時回報不可用。
-  - (3) 合約行為交給 #9–#12 的 Foundry 測試，本功能不重複測。
-  - (4) `pnpm check:bundle`（D-07）。
-  - (5) 手動驗收：一份 diana runbook，三種情境各跑一次，explorer 連結記進 FLOW.md。這是 D-01 的 B 段，不進 CI。
-- 依據：【文件】#7 Testing Decisions（只用一個自動化 seam，測試替身只放在邊界）；ticket/13 commit `2cfbfc1` 的 `package.json`（`test:scripts`）
-- 信心：中
-- 影響程度：中（決定測試的寫法，不影響執行期行為）
-- 考慮過的其他選項：在本機起 anvil 測試鏈（沒有 PQC 預編譯，`book()` 跑不起來）；在 CI 打 diana（有限流，而且要水龍頭）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §3、spec §4.10、spec §5、spec §7、#19、#26
+### D-33 There is no testnet we can put in CI. How do we test?
+- Branch: Testing and out of scope > Test strategy
+- Answer:
+  - (1) Use `node:test` with `tsx --test`, following ticket/13's `test:scripts` style, to test pure functions: Offer/Mandate mapping to contract structs, US$ to wei/uqor conversion, the scenario-mapped step and call lists, and explorer URLs.
+  - (2) Write a `FakeChain` that implements the server-side chain interface, to test the route handler flows: Ticketed makes exactly 2 broadcasts, Fare jumps makes 0 broadcasts and 1 read, Booking fails is `book` plus `cancel`, sending the same idempotency key twice broadcasts only once, and a missing contract address reports unavailable.
+  - (3) Contract behavior is left to the Foundry tests in #9–#12, and this feature does not repeat them.
+  - (4) `pnpm check:bundle` (D-07).
+  - (5) Manual acceptance: a diana runbook, running each of the three scenarios once and recording the explorer links in FLOW.md. This is Part B of D-01 and does not go into CI.
+- Basis: [Docs] #7 Testing Decisions (only one automated seam, with test doubles only at the boundary); `package.json` (`test:scripts`) in ticket/13 commit `2cfbfc1`
+- Confidence: Medium
+- Impact: Medium (decides how tests are written, with no effect on runtime behavior)
+- Other options considered: start a local anvil test chain (no PQC precompile, so `book()` cannot run); hit diana in CI (rate limits, and it needs the faucet)
+- Conflict: None
+- Status: Active
+- Affects: spec §3, spec §4.10, spec §5, spec §7, #19, #26
 
-### D-34 哪些事明確不在本功能範圍內？
-- 分支：測試與範圍外 > 範圍外
-- 回答：
-  - `/drill` 的真攻擊交易，以及鏈上撤銷 agent（`revokeMandate`、`MsgRevokeAuthenticator`）。
-  - Duffel API、Claude 解析。
-  - 真正的 QoreX 錢包整合。
-  - 主網。
-  - ERC-20。
-  - 修改 FlightEscrow 合約。
-  - 改用 `refund()` 走逾期退款的 Demo 流程（只做 D-26 的清理腳本）。
-- 依據：【文件】`docs/FLOW.md`「接上真實服務的順序」第 3～5 步；`docs/features/live-checkout/request.md`
-- 信心：高
-- 影響程度：低（只是劃清範圍）
-- 考慮過的其他選項：順便把 drill 的撤銷改成真的（會讓範圍變大，而且 revoke 和 relink 的流程要另外設計）
-- 衝突：無
-- 狀態：有效
-- 影響到：spec §6、無對應 ticket（範圍外，見 spec §6）
+### D-34 What is explicitly out of scope for this feature?
+- Branch: Testing and out of scope > Out of scope
+- Answer:
+  - Real attack transactions in `/drill`, and on-chain revocation of the agent (`revokeMandate`, `MsgRevokeAuthenticator`).
+  - The Duffel API and Claude parsing.
+  - Real QoreX wallet integration.
+  - Mainnet.
+  - ERC-20.
+  - Changes to the FlightEscrow contract.
+  - A Demo flow that uses `refund()` for expiry refunds (only the cleanup script from D-26).
+- Basis: [Docs] `docs/FLOW.md` "Order of connecting real services", steps 3 to 5; `docs/features/live-checkout/request.md`
+- Confidence: High
+- Impact: Low (only draws the scope line)
+- Other options considered: make drill's revocation real while we are at it (would grow the scope, and the revoke and relink flow needs separate design)
+- Conflict: None
+- Status: Active
+- Affects: spec §6, no matching ticket (out of scope, see spec §6)

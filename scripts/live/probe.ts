@@ -225,13 +225,13 @@ async function fundSigner(ctx: Ctx, ownerTx: TxClient, role: Role, txs: TxRef[],
   const { signer } = ctx.evm[role];
   const wei = await evmBalance(ctx.env.network.evmRpc, signer.address);
   if (wei >= uqorToWei(SIGNER_MIN)) {
-    evidence.push(`${role} signer ${signer.address} 已有 ${wei} wei，不補款`);
+    evidence.push(`${role} signer ${signer.address} already has ${wei} wei, no top-up`);
     return;
   }
   const amount = SIGNER_TOP_UP - wei / uqorToWei(BigInt(1));
   const res = await ownerTx.bankSend(signer.cosmos, [{ denom: "uqor", amount: amount.toString() }]);
   if (res.code !== 0) throw new Error(`funding ${role} signer: code ${res.code}: ${res.rawLog ?? ""}`);
-  txs.push({ label: `owner 帳號補款給 ${role} signer`, hash: res.transactionHash, lane: "cosmos" });
+  txs.push({ label: `owner account tops up ${role} signer`, hash: res.transactionHash, lane: "cosmos" });
 }
 
 async function signerState(ctx: Ctx, role: Role): Promise<string> {
@@ -239,7 +239,7 @@ async function signerState(ctx: Ctx, role: Role): Promise<string> {
   clearPqcStatusCache();
   const pqc = await retrying(() => fetchPqcStatus({ rest: ctx.env.network.rest, address: signer.cosmos }));
   const win = await retrying(() => fetchEvmWindow({ rest: ctx.env.network.rest, address: signer.cosmos }));
-  return `${role} signer ${signer.address}（${signer.cosmos}）開始時：PQC ${pqc.registered ? "已註冊" : "未註冊"}，window ${win.found ? (win.live ? "開著" : "已過期／用完") : "沒有"}`;
+  return `${role} signer ${signer.address} (${signer.cosmos}) at start: PQC ${pqc.registered ? "registered" : "not registered"}, window ${win.found ? (win.live ? "open" : "expired / used up") : "none"}`;
 }
 
 async function probeSigners(ctx: Ctx, ownerTx: TxClient, unified: Record<Role, UnifiedAccount>): Promise<void> {
@@ -259,12 +259,12 @@ async function probeSigners(ctx: Ctx, ownerTx: TxClient, unified: Record<Role, U
     const deploy = await sendWithPrerequisites(ctx, unified.owner, () =>
       ownerWallet.deployContract({ abi: artifact.abi, bytecode: artifact.bytecode.object, chain: ctx.chain }),
     );
-    signers.push({ role: "owner signer（deploy）", steps: deploy.steps });
-    evidence.push(...deploy.steps.map((s) => `owner signer：${describeSenderStep(s)}`));
+    signers.push({ role: "owner signer (deploy)", steps: deploy.steps });
+    evidence.push(...deploy.steps.map((s) => `owner signer: ${describeSenderStep(s)}`));
     for (const s of deploy.steps) if (s.kind === "registered-pqc" || s.kind === "opened-window") txs.push({ label: `owner signer ${s.kind}`, hash: s.hash, lane: "cosmos" });
     if (deploy.hash) {
       const r = await receiptOk(ctx, deploy.hash);
-      txs.push({ label: "owner signer 部署 ProbeRecorder", hash: deploy.hash, lane: "evm" });
+      txs.push({ label: "owner signer deploys ProbeRecorder", hash: deploy.hash, lane: "evm" });
       if (!r.ok || !r.contractAddress) throw new Error(`deploy ${deploy.hash} reverted`);
       ctx.probe = r.contractAddress;
       say(`  ProbeRecorder at ${ctx.probe}`);
@@ -280,22 +280,22 @@ async function probeSigners(ctx: Ctx, ownerTx: TxClient, unified: Record<Role, U
         () => agentWallet.sendTransaction({ to: probe, data: ALLOWED_SELECTOR, chain: ctx.chain }),
         [probe],
       );
-      signers.push({ role: "agent signer（呼叫 allowed()）", steps: call.steps });
-      evidence.push(...call.steps.map((s) => `agent signer：${describeSenderStep(s)}`));
+      signers.push({ role: "agent signer (calls allowed())", steps: call.steps });
+      evidence.push(...call.steps.map((s) => `agent signer: ${describeSenderStep(s)}`));
       for (const s of call.steps) if (s.kind === "registered-pqc" || s.kind === "opened-window") txs.push({ label: `agent signer ${s.kind}`, hash: s.hash, lane: "cosmos" });
       if (call.hash) {
         const r = await receiptOk(ctx, call.hash);
-        txs.push({ label: "agent signer 直接呼叫 allowed()（EOA lane）", hash: call.hash, lane: "evm" });
+        txs.push({ label: "agent signer calls allowed() directly (EOA lane)", hash: call.hash, lane: "evm" });
         const sender = await read<Address>(ctx, "lastSender");
-        evidence.push(`EOA lane：receipt ${r.ok ? "success" : "reverted"}，msg.sender = ${sender}（agent signer ${ctx.evm.agent.signer.address}）`);
+        evidence.push(`EOA lane: receipt ${r.ok ? "success" : "reverted"}, msg.sender = ${sender} (agent signer ${ctx.evm.agent.signer.address})`);
       }
     }
     const j = judgeSenderPrerequisites(signers);
     setItem(ctx, 2, j.verdict, j.summary, evidence, txs);
   } catch (err) {
-    evidence.push(`中止：${errorText(err)}`);
+    evidence.push(`aborted: ${errorText(err)}`);
     const j = signers.length ? judgeSenderPrerequisites(signers) : { summary: "" };
-    setItem(ctx, 2, "inconclusive", `${j.summary} 中止：${errorText(err)}`.trim(), evidence, txs);
+    setItem(ctx, 2, "inconclusive", `${j.summary} aborted: ${errorText(err)}`.trim(), evidence, txs);
   }
 }
 
@@ -390,7 +390,7 @@ function execTx(label: string, o: ExecOutcome): TxRef[] {
 async function probeAuthenticatorLane(ctx: Ctx, ownerTx: TxClient, agentTx: TxClient): Promise<void> {
   say("\n[1][3][4] MsgExecuteEVM through the Linked agent key");
   if (!ctx.probe) {
-    for (const id of [1, 3, 4] as const) setItem(ctx, id, "inconclusive", "沒有探測合約（部署沒成功，見第 2 項）。", [], []);
+    for (const id of [1, 3, 4] as const) setItem(ctx, id, "inconclusive", "No probe contract (deployment did not succeed, see item 2).", [], []);
     return;
   }
   const probe = ctx.probe;
@@ -412,7 +412,7 @@ async function probeAuthenticatorLane(ctx: Ctx, ownerTx: TxClient, agentTx: TxCl
     const before = await retrying(() => fetchEvmWindow({ rest, address: owner }));
     if (before.found && before.live) {
       const h = await ownerBroadcast(ownerTx, [closeEvmWindowMsg(owner)]);
-      tx4.push({ label: "關掉 owner 帳號原本的 window", hash: h, lane: "cosmos" });
+      tx4.push({ label: "close the owner account's original window", hash: h, lane: "cosmos" });
     }
 
     // Link the agent's coin-60 key by its 20-byte address, with a rule that allows only allowed().
@@ -434,15 +434,15 @@ async function probeAuthenticatorLane(ctx: Ctx, ownerTx: TxClient, agentTx: TxCl
     });
     const toSend = linked ? msgs.filter((m) => !/RegisterAuthenticator/.test(m.typeUrl)) : msgs;
     const linkHash = await ownerBroadcast(ownerTx, toSend);
-    ev3.push(`支出規則 allowedEvmCalls = ["${rule}"]（只放行 allowed()）${linked ? "；agent 金鑰已綁定過，只更新規則" : ""}`);
-    tx3.push({ label: linked ? "MsgUpdateSpendingRules" : "linkAuthenticatorMsgs（規則 + 綁定）", hash: linkHash, lane: "cosmos" });
+    ev3.push(`spending rule allowedEvmCalls = ["${rule}"] (only allowed() is permitted)${linked ? "; agent key already linked, only the rule is updated" : ""}`);
+    tx3.push({ label: linked ? "MsgUpdateSpendingRules" : "linkAuthenticatorMsgs (rule + link)", hash: linkHash, lane: "cosmos" });
 
     // allowed() with no window on the owner account.
     const callsBefore = await read<bigint>(ctx, "calls");
     const balBefore = await evmBalance(ctx.env.network.evmRpc, ownerEvm);
     let first = await execute(ctx, agentTx, "allowed", valueWei);
-    ev4.push(`沒開 window：allowed() ${describeExec(first.outcome)}`);
-    tx4.push(...execTx("MsgExecuteEVM allowed()（沒開 window）", first.outcome));
+    ev4.push(`no window: allowed() ${describeExec(first.outcome)}`);
+    tx4.push(...execTx("MsgExecuteEVM allowed() (no window)", first.outcome));
     const withoutWindow = first.outcome;
     const windowRejection = first.windowRejection;
 
@@ -452,10 +452,10 @@ async function probeAuthenticatorLane(ctx: Ctx, ownerTx: TxClient, agentTx: TxCl
         openEvmWindowMsg({ sender: owner, blocks: 600, maxTxs: 3, maxValue: "100000", allowedTargets: [probe] }),
       ]);
       openedWindow = true;
-      tx4.push({ label: "owner 帳號開 window（allowedTargets = 探測合約）", hash: h, lane: "cosmos" });
+      tx4.push({ label: "owner account opens window (allowedTargets = probe contract)", hash: h, lane: "cosmos" });
       first = await execute(ctx, agentTx, "allowed", valueWei);
-      ev4.push(`開 window 後：allowed() ${describeExec(first.outcome)}`);
-      tx4.push(...execTx("MsgExecuteEVM allowed()（window 內）", first.outcome));
+      ev4.push(`after opening window: allowed() ${describeExec(first.outcome)}`);
+      tx4.push(...execTx("MsgExecuteEVM allowed() (inside window)", first.outcome));
     }
 
     // Item 1 from the successful allowed().
@@ -472,16 +472,16 @@ async function probeAuthenticatorLane(ctx: Ctx, ownerTx: TxClient, agentTx: TxCl
       sentValueWei: valueWei,
       ownerDropWei: balBefore - balAfter,
     });
-    ev1.push(`owner 帳號 ${owner} = ${ownerEvm}；agent signer ${agentSigner.address}；relayer ${ctx.roles.agent.address}`);
-    ev1.push(`ProbeRecorder：lastSender = ${recordedSender}，lastValue = ${recordedValueWei}；owner 帳號 EVM 餘額 ${balBefore} → ${balAfter} wei`);
+    ev1.push(`owner account ${owner} = ${ownerEvm}; agent signer ${agentSigner.address}; relayer ${ctx.roles.agent.address}`);
+    ev1.push(`ProbeRecorder: lastSender = ${recordedSender}, lastValue = ${recordedValueWei}; owner account EVM balance ${balBefore} → ${balAfter} wei`);
     setItem(ctx, 1, j1.verdict, j1.summary, ev1, [...tx1, ...execTx("MsgExecuteEVM allowed()", first.outcome)]);
 
     // Item 3: blocked() under the same rule (and, if one is open, a window that admits the probe).
     const callsMid = await read<bigint>(ctx, "calls");
     const blocked = await execute(ctx, agentTx, "blocked", BigInt(0));
     const callsAfter = await read<bigint>(ctx, "calls");
-    ev3.push(`allowed()：${describeExec(first.outcome)}`, `blocked()：${describeExec(blocked.outcome)}`);
-    ev3.push(`ProbeRecorder.calls：${callsBefore} → ${callsMid}（allowed 之後）→ ${callsAfter}（blocked 之後）`);
+    ev3.push(`allowed(): ${describeExec(first.outcome)}`, `blocked(): ${describeExec(blocked.outcome)}`);
+    ev3.push(`ProbeRecorder.calls: ${callsBefore} → ${callsMid} (after allowed) → ${callsAfter} (after blocked)`);
     tx3.push(...execTx("MsgExecuteEVM blocked()", blocked.outcome));
     const j3 = judgeSelectorRule({ allowed: first.outcome, blocked: blocked.outcome, callsBefore: callsMid, callsAfter });
     setItem(ctx, 3, j3.verdict, j3.summary, ev3, tx3);
@@ -493,16 +493,16 @@ async function probeAuthenticatorLane(ctx: Ctx, ownerTx: TxClient, agentTx: TxCl
         openEvmWindowMsg({ sender: owner, blocks: 600, maxTxs: 3, maxValue: "100000", allowedTargets: [DECOY_TARGET] }),
       ]);
       openedWindow = true;
-      tx4.push({ label: `owner 帳號開 window（allowedTargets = ${DECOY_TARGET}）`, hash: h, lane: "cosmos" });
+      tx4.push({ label: `owner account opens window (allowedTargets = ${DECOY_TARGET})`, hash: h, lane: "cosmos" });
       const scoped = await execute(ctx, agentTx, "allowed", valueWei);
       outsideScope = scoped.outcome;
-      ev4.push(`window 只放行 ${DECOY_TARGET}：allowed() ${describeExec(scoped.outcome)}`);
-      tx4.push(...execTx("MsgExecuteEVM allowed()（window 不含探測合約）", scoped.outcome));
+      ev4.push(`window only allows ${DECOY_TARGET}: allowed() ${describeExec(scoped.outcome)}`);
+      tx4.push(...execTx("MsgExecuteEVM allowed() (window excludes probe contract)", scoped.outcome));
     }
     const j4 = judgeWindowGovernsExecute({ withoutWindow, outsideScope, windowRejection });
     setItem(ctx, 4, j4.verdict, j4.summary, ev4, tx4);
   } catch (err) {
-    const why = `中止：${errorText(err)}`;
+    const why = `aborted: ${errorText(err)}`;
     for (const [id, ev, txs] of [[1, ev1, tx1], [3, ev3, tx3], [4, ev4, tx4]] as const) {
       if (!ctx.items.has(id)) setItem(ctx, id, "inconclusive", why, [...ev, why], [...txs]);
     }
@@ -556,7 +556,7 @@ async function probePqcVerify(ctx: Ctx): Promise<void> {
         );
         return decodeFunctionResult({ abi: PQC_VERIFY_ABI, functionName: "pqcVerify", data: ret.data ?? "0x" });
       } catch (err) {
-        evidence.push(`pqcVerify eth_call reverted：${errorText(err)}`);
+        evidence.push(`pqcVerify eth_call reverted: ${errorText(err)}`);
         return false;
       }
     };
@@ -565,9 +565,9 @@ async function probePqcVerify(ctx: Ctx): Promise<void> {
     const tampered = (signature.slice(0, -2) + (last === "00" ? "01" : "00")) as Hex;
     const precompileTampered = await call(tampered);
     evidence.push(
-      `商家 ${merchant.address} = ${ctx.evm.merchant.account.evm}：pqcKeyStatus registered ${status.registered}、algorithmId ${status.algorithmId}、possessionProven ${status.possessionProven}`,
-      `簽的是 quoteMessage（domain：chainId ${DIANA_CHAIN_ID}、escrow ${escrow}），簽章 ${(signature.length - 2) / 2} bytes`,
-      "全部是 eth_call，沒有廣播",
+      `merchant ${merchant.address} = ${ctx.evm.merchant.account.evm}: pqcKeyStatus registered ${status.registered}, algorithmId ${status.algorithmId}, possessionProven ${status.possessionProven}`,
+      `signed quoteMessage (domain: chainId ${DIANA_CHAIN_ID}, escrow ${escrow}), signature ${(signature.length - 2) / 2} bytes`,
+      "all eth_call, nothing broadcast",
     );
     const j = judgePqcVerify({ pubkeyMatches, local, precompile, precompileTampered });
     setItem(ctx, 6, j.verdict, j.summary, evidence, []);
@@ -602,7 +602,7 @@ async function probeExplorer(ctx: Ctx, prompt: boolean): Promise<void> {
     if (a === "y" || a === "n") answer = a;
   }
   const j = judgeExplorer({ evmHash: evm?.hash, answer });
-  setItem(ctx, 5, j.verdict, j.summary, ["explorer 依 cookie 選主網／測試網（預設主網），要先切到 Testnet"], txs);
+  setItem(ctx, 5, j.verdict, j.summary, ["explorer picks mainnet / testnet by cookie (mainnet by default); switch to Testnet first"], txs);
 }
 
 // ------------------------------------------------------------------ main

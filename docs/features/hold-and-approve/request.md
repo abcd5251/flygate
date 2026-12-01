@@ -1,12 +1,12 @@
-# hold-and-approve：原始需求（使用者原文）
+# hold-and-approve: original request (the user's own words, translated)
 
-> 我現在是在做 agent 所以是不是應該我輸入完條件後 agent 會幫我在背景去執行 開始去找適合的航班 符合我需求的 找到之後 先幫我用一個小金額佔這個位置 然後自動寄一封信到我的 gmail（所以要有一個收 email 的填入的欄位）我收到信後點擊連結 才會到機票的呈現 跟最後去 sign 這個 transaction http://localhost:3000/mandate 這個頁面 這樣子流程應該比較正常對吧 有 agent 幫忙規劃 最後先幫你佔位 然後不亂花你的錢 要你最後 email 點擊這個後 點確認後才會真的花
+> I'm building an agent, so shouldn't it work like this: I enter my conditions, and the agent runs in the background. It starts looking for flights that match my needs. Once it finds one, it holds the seat with a small amount, then automatically sends an email to my Gmail (so there needs to be a field to enter my email address). When I get the email, I click the link. That takes me to the ticket view and to the final step of signing the transaction, the http://localhost:3000/mandate page. That flow seems more natural, right? The agent plans it, holds the seat for you at the end, and doesn't spend your money carelessly. Money is only really spent after you click the link in the email and confirm.
 
-## 討論後的決定（2026-11-30）
+## Decisions after discussion (2026-11-30)
 
-| 問題 | 決定 |
+| Question | Decision |
 |---|---|
-| 佔位方式 | 不收小金額。改用 Duffel 的 hold order，免費保留機位。FlyGate 不保管 owner 的錢（ADR-0003），要收小金額就得一開始先簽一筆，這樣又回到「先簽再說」。 |
-| 舊流程 | 取代。「先簽授權、存入預算，agent 自己下單」這條路線移除。 |
-| 基礎設施 | 狀態存本機檔案，背景任務在 `next dev` 程序裡跑，寄信用 Resend（`RESEND_API_KEY`）。先不支援 serverless 部署。 |
-| 範圍 | 使用者沒有回答。先寫設計（本資料夾＋ADR-0005），確認後再實作。 |
+| How to hold the seat | No small charge. Use a Duffel hold order, which holds the seat for free. FlyGate does not custody the owner's money (ADR-0003). Charging a small amount would mean signing something up front, which brings back "sign first, ask questions later". |
+| Old flow | Replaced. The "sign a mandate, deposit a budget, agent places the order itself" route is removed. |
+| Infrastructure | State is stored in local files, the background task runs inside the `next dev` process, and emails are sent with Resend (`RESEND_API_KEY`). Serverless deployment is not supported for now. |
+| Scope | The user did not answer. Write the design first (this folder plus ADR-0005), then implement once it is confirmed. |
