@@ -1,40 +1,46 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Siren } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, CheckCircle2, Wallet } from "lucide-react";
 import { AirlineBadge } from "@/components/FlightCard";
 import { EmptyState, FlowBand } from "@/components/FlowBand";
-import { Card, cx, HashText, SourceTag } from "@/components/ui";
-import { CABIN_LABEL, formatDateLong, usd } from "@/lib/mandate";
-import { DEMO_OFFERS, formatDuration } from "@/lib/offers";
-import { useDemo } from "@/lib/store";
+import { Card, cx, GhostButton, HashText, SourceTag } from "@/components/ui";
+import { STEP_META } from "@/lib/booking";
+import { formatDateLong, OFFER_CABIN_LABEL, usd } from "@/lib/mandate";
+import { formatDuration } from "@/lib/offers";
+import { useApp } from "@/lib/store";
 
 export default function TicketPage() {
-  const { state, ready } = useDemo();
+  const router = useRouter();
+  const { state, ready, reset } = useApp();
   const booking = state.booking;
-  const offer = DEMO_OFFERS.find((o) => o.id === booking?.offerId);
+  const offer = booking?.offer;
 
   if (!ready) return null;
   if (!booking || booking.status !== "succeeded" || !offer || !state.signed) {
     return (
       <>
         <FlowBand current={4} title="E-ticket" />
-        <EmptyState title="No ticket yet" body="Your ticket and its proofs show up here after the gate check." href={state.signed ? "/search" : "/"} cta={state.signed ? "Back to search" : "Set up a trip"} />
+        <EmptyState title="No ticket yet" body="Your ticket and its proofs show up here after the gate check." href={state.booking ? "/checkout" : "/"} cta={state.booking ? "Back to checkout" : "Start a trip"} />
       </>
     );
   }
 
   const m = state.draft;
   const price = booking.quotedPriceUsd ?? booking.priceUsd;
-  const stepHash = (k: string) => booking.steps.find((s) => s.key === k)?.hash ?? "";
+  const step = (k: string) => booking.steps.find((s) => s.key === k);
+  const stepHash = (k: string) => step(k)?.hash ?? "";
+  /** A chain row is real only when its own tx is a Live tx with a hash (D-21). */
+  const mandateTx = state.txs.find((t) => t.kind === "owner" && t.ok && t.hash === state.signed?.sigPreview);
 
   const proofs = [
-    { label: "Mandate hash", note: "SHA-256 of your rules", value: state.signed.hash, real: true },
-    { label: "Your signature", note: `ML-DSA-87 · ${state.signed.sigBytes.toLocaleString()} bytes`, value: state.signed.sigPreview, real: true },
+    { label: "Mandate hash", note: "Your rules, stored in FlightEscrow", value: state.signed.hash, real: true },
+    { label: "Your signature", note: `QoreX tx · secp256k1 + ML-DSA-87`, value: state.signed.sigPreview, real: false, explorerUrl: mandateTx?.explorerUrl },
     { label: "Quote signature", note: "ML-DSA-87, checked by pqcVerify", value: booking.quoteSigPreview ?? "", real: true },
-    { label: "Escrow payment", note: "FlightEscrow.book()", value: stepHash("lock"), real: false },
+    { label: "Escrow payment", note: "FlightEscrow.book()", value: stepHash("lock"), real: false, explorerUrl: step("lock")?.explorerUrl },
     { label: "Ticket proof", note: "ML-DSA-87, checked before payout", value: booking.proofSigPreview ?? "", real: true },
-        { label: "Payout", note: "FlightEscrow.release()", value: stepHash("release"), real: false },
+    { label: "Payout", note: STEP_META.release.msg!, value: stepHash("release"), real: false, explorerUrl: step("release")?.explorerUrl },
     { label: "Passport ciphertext", note: `ML-KEM-1024 · ${state.passenger?.kemCiphertextBytes.toLocaleString()} bytes`, value: `0x${state.passenger?.preview ?? ""}`, real: true },
   ];
 
@@ -45,7 +51,7 @@ export default function TicketPage() {
       <div className="mx-auto -mt-14 grid max-w-[1440px] gap-6 px-4 pb-24 lg:grid-cols-[1fr_380px] lg:px-8">
         <div className="min-w-0 space-y-6">
           {/* E-ticket */}
-          <div className="grid overflow-hidden rounded-2xl border border-line bg-white shadow-card md:grid-cols-[1fr_240px]">
+          <div className="grid overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:grid-cols-[1fr_240px]">
             <div className="space-y-6 p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -63,7 +69,7 @@ export default function TicketPage() {
                 <div>
                   <p className="font-mono text-5xl font-semibold text-ink">{offer.from}</p>
                   <p className="tabular text-lg font-bold text-ink">{offer.depart}</p>
-                  <p className="text-sm text-muted">Terminal {offer.fromTerminal}</p>
+                  {offer.fromTerminal && <p className="text-sm text-muted">Terminal {offer.fromTerminal.replace(/^T/, "")}</p>}
                 </div>
                 <div className="text-center text-sm text-muted">
                   <p>{formatDuration(offer.durationMin)}</p>
@@ -73,16 +79,16 @@ export default function TicketPage() {
                 <div className="text-right">
                   <p className="font-mono text-5xl font-semibold text-ink">{offer.to}</p>
                   <p className="tabular text-lg font-bold text-ink">{offer.arrive}</p>
-                  <p className="text-sm text-muted">Terminal {offer.toTerminal}</p>
+                  {offer.toTerminal && <p className="text-sm text-muted">Terminal {offer.toTerminal.replace(/^T/, "")}</p>}
                 </div>
               </div>
               <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 <Field k="Passenger" v={state.passenger?.displayName ?? "—"} />
                 <Field k="Date" v={formatDateLong(offer.date)} />
-                <Field k="Cabin" v={CABIN_LABEL[offer.cabin]} />
+                <Field k="Cabin" v={OFFER_CABIN_LABEL[offer.cabin]} />
                 <Field k="Baggage" v={offer.baggage} />
               </dl>
-              <p className="text-xs text-muted">Duffel test-mode order. Same flow as a live booking.</p>
+              <p className="text-xs text-muted">Issued through the Duffel sandbox on the diana testnet.</p>
             </div>
             <div className="pass-notch flex flex-col items-center justify-center gap-3 border-t-2 border-dashed border-line bg-brand-50/60 p-6 md:border-t-0 md:border-l-2">
               <p className="text-xs font-bold tracking-[0.14em] text-muted uppercase">Booking ref</p>
@@ -95,7 +101,7 @@ export default function TicketPage() {
           <Card id="proofs" className="overflow-hidden">
             <div className="border-b border-line px-6 py-4">
               <h2 className="text-lg font-bold text-ink">Proofs</h2>
-              <p className="text-sm text-muted">Signatures and encryption are computed for real. Chain transactions are simulated in this demo.</p>
+              <p className="text-sm text-muted">Every step of this booking, verifiable on the diana explorer.</p>
             </div>
             <ul className="divide-y divide-line">
               {proofs.map((p) => (
@@ -104,8 +110,8 @@ export default function TicketPage() {
                     <p className="font-bold text-ink">{p.label}</p>
                     <p className="text-xs text-muted">{p.note}</p>
                   </div>
-                  <HashText value={p.value} head={18} tail={6} className="justify-self-start" />
-                  <SourceTag real={p.real} />
+                  <HashText value={p.value} head={18} tail={6} className="justify-self-start" explorerUrl={"explorerUrl" in p ? p.explorerUrl : undefined} />
+                  <SourceTag kind={p.real ? "crypto" : "live-tx"} />
                 </li>
               ))}
             </ul>
@@ -119,7 +125,7 @@ export default function TicketPage() {
               <Row k="Fare" v={usd(price)} strong />
               <Row k="Your cap" v={usd(m.maxFareUsd)} />
               <Row k="Under cap by" v={usd(m.maxFareUsd - price)} />
-              <Row k="Paid via" v="fUSD escrow" />
+              <Row k="Paid via" v={booking.priceQor ? `${booking.priceQor} QOR · FlightEscrow` : "FlightEscrow"} />
             </div>
           </Card>
           <Card className="p-5">
@@ -129,16 +135,24 @@ export default function TicketPage() {
             </p>
             <p className="mt-1 text-sm text-ink-2">Used up. The agent can&apos;t buy another one.</p>
           </Card>
-          <div className={cx("rounded-2xl bg-night p-5 text-white shadow-card")}>
-            <p className="inline-flex items-center gap-2 text-sm font-bold text-[#ff8a7a]">
-              <Siren className="size-4" /> Next
+          <Card className="space-y-3 p-5">
+            <p className="inline-flex items-center gap-2 text-sm font-bold text-muted">
+              <Wallet className="size-4" /> What&apos;s next
             </p>
-            <p className="mt-2 text-lg font-bold">What if the agent&apos;s key gets stolen?</p>
-            <p className="mt-1 text-sm text-white/70">Attack with the leaked key, and a quantum computer.</p>
-            <Link href="/drill" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-night hover:bg-white/90">
-              Start breach drill <ArrowRight className="size-4" />
+            <p className="text-sm text-ink-2">Close your mandate to withdraw the unspent budget to your wallet. Your ticket stays valid.</p>
+            <Link href="/mandate" className="inline-flex items-center gap-2 text-sm font-bold text-brand hover:underline">
+              Close mandate <ArrowRight className="size-4" />
             </Link>
-          </div>
+            <GhostButton
+              className="w-full"
+              onClick={() => {
+                reset();
+                router.push("/");
+              }}
+            >
+              Book another trip
+            </GhostButton>
+          </Card>
         </aside>
       </div>
     </>

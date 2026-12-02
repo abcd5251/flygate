@@ -9,7 +9,7 @@ export function cx(...parts: Array<string | false | null | undefined>) {
 
 export function Card({ className, children, id }: { className?: string; children: React.ReactNode; id?: string }) {
   return (
-    <section id={id} className={cx("rounded-2xl border border-line bg-white shadow-card", className)}>
+    <section id={id} className={cx("rounded-2xl border border-line bg-surface shadow-card", className)}>
       {children}
     </section>
   );
@@ -34,12 +34,39 @@ export function Pill({ tone = "muted", children, className }: { tone?: Tone; chi
   );
 }
 
-/** Marks a value as computed for real in the browser vs a simulated chain transaction. */
-export function SourceTag({ real }: { real: boolean }) {
-  return real ? <Pill tone="pq">Real crypto</Pill> : <Pill tone="muted">Simulated tx</Pill>;
+/**
+ * Where a value came from: real crypto computed in the browser, a live tx on diana, a live
+ * read-only query (eth_call / REST).
+ */
+export type SourceKind = "crypto" | "live-tx" | "live-read";
+
+const SOURCE_TAGS: Record<SourceKind, { tone: Tone; label: string }> = {
+  crypto: { tone: "pq", label: "Real crypto" },
+  "live-tx": { tone: "pass", label: "Live tx · diana" },
+  "live-read": { tone: "brand", label: "Live read" },
+};
+
+export function SourceTag({ kind }: { kind: SourceKind }) {
+  const t = SOURCE_TAGS[kind];
+  return <Pill tone={t.tone}>{t.label}</Pill>;
 }
 
-export function HashText({ value, className, head = 10, tail = 6 }: { value: string; className?: string; head?: number; tail?: number }) {
+export const EXPLORER_TOOLTIP = "Explorer: switch to Testnet";
+
+export function HashText({
+  value,
+  className,
+  head = 10,
+  tail = 6,
+  explorerUrl,
+}: {
+  value: string;
+  className?: string;
+  head?: number;
+  tail?: number;
+  /** When set, the hash links to the explorer; copying stays available next to it. */
+  explorerUrl?: string;
+}) {
   const [copied, setCopied] = useState(false);
   const short = value.length > head + tail + 1 ? `${value.slice(0, head)}…${value.slice(-tail)}` : value;
   async function copy() {
@@ -51,6 +78,19 @@ export function HashText({ value, className, head = 10, tail = 6 }: { value: str
       setCopied(false);
     }
   }
+  const icon = copied ? <Check className="size-3 text-pass" /> : <Copy className="size-3 opacity-60" />;
+  if (explorerUrl) {
+    return (
+      <span className={cx("inline-flex items-center gap-1 font-mono text-xs text-ink-2", className)}>
+        <a href={explorerUrl} target="_blank" rel="noopener noreferrer" title={EXPLORER_TOOLTIP} className="tabular text-brand underline-offset-2 hover:underline">
+          {short}
+        </a>
+        <button type="button" onClick={copy} title="Copy" aria-label="Copy hash" className="hover:text-brand">
+          {icon}
+        </button>
+      </span>
+    );
+  }
   return (
     <button
       type="button"
@@ -59,7 +99,7 @@ export function HashText({ value, className, head = 10, tail = 6 }: { value: str
       className={cx("inline-flex items-center gap-1 font-mono text-xs text-ink-2 hover:text-brand", className)}
     >
       <span className="tabular">{short}</span>
-      {copied ? <Check className="size-3 text-pass" /> : <Copy className="size-3 opacity-60" />}
+      {icon}
     </button>
   );
 }
@@ -83,7 +123,7 @@ export function PrimaryButton({
       onClick={onClick}
       disabled={disabled}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-base font-bold text-white transition hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:bg-muted/60",
+        "inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-base font-bold text-on-brand shadow-glow transition hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:bg-muted/60",
         className,
       )}
     >
@@ -109,7 +149,7 @@ export function GhostButton({
       onClick={onClick}
       disabled={disabled}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-xl border border-brand bg-white px-5 py-2.5 text-sm font-bold text-brand transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:border-line disabled:text-muted",
+        "inline-flex items-center justify-center gap-2 rounded-xl border border-brand bg-surface px-5 py-2.5 text-sm font-bold text-brand transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:border-line disabled:text-muted",
         className,
       )}
     >

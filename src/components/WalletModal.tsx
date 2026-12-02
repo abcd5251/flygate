@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, KeyRound, ShieldCheck, X } from "lucide-react";
-import { ADDRESSES, shortAddr } from "@/lib/chain";
+import { Check, KeyRound, ShieldCheck, X, XCircle } from "lucide-react";
 import { cx, Spinner } from "./ui";
 
 export type WalletStep = { label: string; detail?: string };
@@ -17,13 +16,20 @@ type Props = {
   onDone: () => void;
   onClose: () => void;
   danger?: boolean;
+  /** The owner's addresses (payment and refund). */
+  accounts: Array<{ k: string; v: string }>;
 };
 
-/** Simulated QoreX wallet. Signing steps call real ML-DSA / ML-KEM code via runStep. */
-export function WalletModal({ open, title, summary, steps, runStep, onDone, onClose, danger }: Props) {
-  const [phase, setPhase] = useState<"review" | "signing" | "done">("review");
+/**
+ * FlyGate's review of what the owner's own QoreX wallet will be asked to approve; a step opens
+ * QoreX (ADR-0003). A step that throws is marked failed with the error (e.g. a chain error code),
+ * and the owner can try again from the start; QoreX asks for approval again.
+ */
+export function WalletModal({ open, title, summary, steps, runStep, onDone, onClose, danger, accounts }: Props) {
+  const [phase, setPhase] = useState<"review" | "signing" | "done" | "failed">("review");
   const [progress, setProgress] = useState(0);
   const [details, setDetails] = useState<Record<number, string>>({});
+  const [failure, setFailure] = useState<{ index: number; message: string } | undefined>();
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -34,9 +40,18 @@ export function WalletModal({ open, title, summary, steps, runStep, onDone, onCl
 
   async function sign() {
     setPhase("signing");
+    setFailure(undefined);
+    setDetails({});
     for (let i = 0; i < steps.length; i++) {
       setProgress(i);
-      const detail = await runStep(i);
+      let detail: string | void;
+      try {
+        detail = await runStep(i);
+      } catch (err) {
+        setFailure({ index: i, message: err instanceof Error ? err.message : String(err) });
+        setPhase("failed");
+        return;
+      }
       if (detail) setDetails((d) => ({ ...d, [i]: detail }));
     }
     setProgress(steps.length);
@@ -49,11 +64,12 @@ export function WalletModal({ open, title, summary, steps, runStep, onDone, onCl
     setPhase("review");
     setProgress(0);
     setDetails({});
+    setFailure(undefined);
     onClose();
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-ink/50 p-4" role="presentation" onClick={close}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm" role="presentation" onClick={close}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -62,13 +78,13 @@ export function WalletModal({ open, title, summary, steps, runStep, onDone, onCl
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.key === "Escape" && close()}
-        className="w-full max-w-md animate-pop overflow-hidden rounded-2xl bg-white shadow-float outline-none"
+        className="w-full max-w-md animate-pop overflow-hidden rounded-2xl bg-surface shadow-float outline-none"
       >
         <div className="flex items-center justify-between bg-night px-5 py-3 text-white">
           <span className="inline-flex items-center gap-2 text-sm font-bold">
             <span className="grid size-6 place-items-center rounded-md bg-pq text-[11px] font-black">Q</span>
-            QoreX Wallet
-            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/70">Simulated</span>
+            Review before QoreX
+            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/70">Your wallet signs</span>
           </span>
           <button type="button" onClick={close} aria-label="Close" className="text-white/60 hover:text-white">
             <X className="size-5" />
@@ -77,9 +93,17 @@ export function WalletModal({ open, title, summary, steps, runStep, onDone, onCl
 
         <div className="space-y-4 p-5">
           <div>
-            <p className="text-xs text-muted">flygate.app requests a signature</p>
+            <p className="text-xs text-muted">QoreX will ask you to approve one transaction</p>
             <h2 className="mt-1 text-lg font-bold text-ink">{title}</h2>
-            <p className="mt-1 font-mono text-xs text-ink-2">Account {shortAddr(ADDRESSES.owner, 10, 6)}</p>
+            <dl className="mt-1 space-y-0.5 text-xs">
+                {accounts.map((a) => (
+                  <div key={a.k} className="flex flex-wrap items-center gap-x-1.5">
+                    <dt className="text-muted">{a.k}:</dt>
+                    <dd className="font-mono text-ink-2">{a.v}</dd>
+                    <span className="rounded bg-pass/10 px-1 text-[10px] font-medium text-pass">your wallet</span>
+                  </div>
+                ))}
+              </dl>
           </div>
 
           <dl className="divide-y divide-line rounded-xl border border-line text-sm">
@@ -103,19 +127,39 @@ export function WalletModal({ open, title, summary, steps, runStep, onDone, onCl
               {steps.map((s, i) => {
                 const done = i < progress;
                 const running = i === progress && phase === "signing";
+                const failed = failure?.index === i;
                 return (
                   <li key={s.label} className="flex items-start gap-2 text-sm">
-                    <span className={cx("mt-0.5 grid size-5 shrink-0 place-items-center rounded-full", done ? "bg-pass text-white" : "bg-canvas text-muted")}>
-                      {done ? <Check className="size-3" strokeWidth={3} /> : running ? <Spinner className="size-3 text-brand" /> : null}
+                    <span
+                      className={cx(
+                        "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full",
+                        done ? "bg-pass text-night" : failed ? "bg-block text-white" : "bg-canvas text-muted",
+                      )}
+                    >
+                      {done ? <Check className="size-3" strokeWidth={3} /> : failed ? <X className="size-3" strokeWidth={3} /> : running ? <Spinner className="size-3 text-brand" /> : null}
                     </span>
                     <span className="min-w-0">
-                      <span className={cx(done || running ? "text-ink" : "text-muted")}>{s.label}</span>
-                      {(details[i] || s.detail) && <span className="block font-mono text-[11px] text-muted">{details[i] ?? s.detail}</span>}
+                      <span className={cx(failed ? "font-bold text-block" : done || running ? "text-ink" : "text-muted")}>
+                        {s.label}
+                        {failed && " · failed"}
+                      </span>
+                      {failed ? (
+                        <span className="block font-mono text-[11px] break-words text-block">{failure.message}</span>
+                      ) : (
+                        (details[i] || s.detail) && <span className="block font-mono text-[11px] text-muted">{details[i] ?? s.detail}</span>
+                      )}
                     </span>
                   </li>
                 );
               })}
             </ol>
+          )}
+
+          {phase === "failed" && (
+            <div className="flex items-start gap-2 rounded-xl bg-block/5 p-3 text-xs text-block">
+              <XCircle className="mt-0.5 size-4 shrink-0" />
+              <p>Nothing is sent again without your approval in QoreX. You can try again.</p>
+            </div>
           )}
 
           <div className="flex gap-3 pt-1">
@@ -125,20 +169,20 @@ export function WalletModal({ open, title, summary, steps, runStep, onDone, onCl
               disabled={phase === "signing"}
               className="flex-1 rounded-xl border border-line py-3 text-sm font-bold text-ink-2 hover:bg-canvas disabled:opacity-40"
             >
-              Reject
+              {phase === "failed" ? "Close" : "Reject"}
             </button>
             <button
               type="button"
               onClick={sign}
-              disabled={phase !== "review"}
+              disabled={phase === "signing" || phase === "done"}
               className={cx(
-                "flex flex-[2] items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white transition disabled:opacity-90",
-                danger ? "bg-block hover:bg-block/90" : "bg-brand hover:bg-brand-600",
+                "flex flex-[2] items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition disabled:opacity-90",
+                danger ? "bg-block text-white hover:bg-block/90" : "bg-brand text-on-brand hover:bg-brand-600",
               )}
             >
               {phase === "review" && (
                 <>
-                  <ShieldCheck className="size-4" /> Sign
+                  <ShieldCheck className="size-4" /> Continue in QoreX
                 </>
               )}
               {phase === "signing" && (
@@ -149,6 +193,11 @@ export function WalletModal({ open, title, summary, steps, runStep, onDone, onCl
               {phase === "done" && (
                 <>
                   <Check className="size-4" /> Done
+                </>
+              )}
+              {phase === "failed" && (
+                <>
+                  <ShieldCheck className="size-4" /> Try again
                 </>
               )}
             </button>

@@ -1,78 +1,68 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { sleep } from "./chain";
+import { sleep, type LiveSession } from "./chain";
 import { defaultMandate, defaultPassenger } from "./mandate";
-import type {
-  AgentRun,
-  AttackKey,
-  AttackState,
-  Booking,
-  ChainTx,
-  EncryptedPassenger,
-  Mandate,
-  PassengerInput,
-  Scenario,
-  SignedMandate,
-} from "./types";
+import type { Booking, ChainTx, EncryptedPassenger, HeldFlight, Mandate, PassengerInput, SignedMandate } from "./types";
 
-export type DemoState = {
-  scenario: Scenario;
-  speed: 1 | 2;
+/** The trip the owner approved from the review link: its held flight and the token that showed it. */
+export type ApprovedTrip = { id: string; token: string; held: HeldFlight };
+
+export type AppState = {
+  /** The qor1 account of the connected QoreX wallet. Starting a new trip keeps it. */
+  wallet?: string;
+  /** The trip request on the home page. Once a trip is approved, the held flight's narrowed mandate. */
   draft: Mandate;
   intentText: string;
+  email: string;
+  /** The trip the agent is working on in the background (ADR-0005). */
+  tripId?: string;
+  /** The held flight the owner is approving on /mandate and paying on /checkout. */
+  trip?: ApprovedTrip;
   passengerInput: PassengerInput;
   signed?: SignedMandate;
   passenger?: EncryptedPassenger;
-  agent?: AgentRun;
   booking?: Booking;
   spentUsd: number;
-  refundedUsd: number;
   revoked: boolean;
-  attacks: Record<AttackKey, AttackState>;
   txs: ChainTx[];
 };
 
-const STORAGE_KEY = "flygate-demo-v1";
+/** v4: trips the agent holds in the background (ADR-0005). Earlier sessions are not restored. */
+const STORAGE_KEY = "flygate-v4";
 
-const IDLE_ATTACKS: Record<AttackKey, AttackState> = {
-  overspend: "idle",
-  drain: "idle",
-  replay: "idle",
-  expired: "idle",
-  qday: "idle",
-  revoked: "idle",
-};
-
-function initialState(): DemoState {
+function initialState(): AppState {
   return {
-    scenario: "normal",
-    speed: 1,
     draft: defaultMandate(),
     intentText: "",
+    email: "",
     passengerInput: defaultPassenger(),
     spentUsd: 0,
-    refundedUsd: 0,
     revoked: false,
-    attacks: { ...IDLE_ATTACKS },
     txs: [],
   };
 }
 
+/** Fills defaults for fields an older saved session of this version lacks. */
+function restoreState(saved: Partial<AppState>): AppState {
+  const base = { ...initialState(), ...saved };
+  return { ...base, signed: base.signed?.live ? base.signed : undefined, txs: Array.isArray(base.txs) ? base.txs : [] };
+}
+
 type Ctx = {
-  state: DemoState;
+  state: AppState;
   ready: boolean;
-  update: (fn: (s: DemoState) => DemoState) => void;
-  latest: () => DemoState;
+  update: (fn: (s: AppState) => AppState) => void;
+  latest: () => AppState;
   wait: (ms: number) => Promise<void>;
   addTx: (tx: ChainTx) => void;
   reset: () => void;
 };
 
-const DemoContext = createContext<Ctx | null>(null);
+const AppContext = createContext<Ctx | null>(null);
 
-export function DemoProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<DemoState>(initialState);
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [state, setState] = useState<AppState>(initialState);
   const [ready, setReady] = useState(false);
   const ref = useRef(state);
 
@@ -81,10 +71,10 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   }, [state]);
 
   useEffect(() => {
-    let restored: DemoState | undefined;
+    let restored: AppState | undefined;
     try {
       const raw = sessionStorage.getItem(STORAGE_KEY);
-      if (raw) restored = { ...initialState(), ...(JSON.parse(raw) as Partial<DemoState>) };
+      if (raw) restored = restoreState(JSON.parse(raw) as Partial<AppState>);
     } catch {
       restored = undefined;
     }
@@ -102,33 +92,42 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
-      /* storage can be unavailable; the demo still works in memory */
+      /* storage can be unavailable; the session still works in memory */
     }
   }, [state, ready]);
 
   // Apply updates to the ref synchronously so async runners that call latest()
   // right after update() see the new state, not the last rendered one.
-  const update = useCallback((fn: (s: DemoState) => DemoState) => {
+  const update = useCallback((fn: (s: AppState) => AppState) => {
     const next = fn(ref.current);
     ref.current = next;
     setState(next);
   }, []);
 
   const latest = useCallback(() => ref.current, []);
-  const wait = useCallback((ms: number) => sleep(ms / ref.current.speed), []);
+  const wait = useCallback((ms: number) => sleep(ms), []);
   const addTx = useCallback((tx: ChainTx) => update((s) => ({ ...s, txs: [tx, ...s.txs].slice(0, 40) })), [update]);
   const reset = useCallback(() => {
-    const fresh = initialState();
+    const fresh = { ...initialState(), wallet: ref.current.wallet, email: ref.current.email };
     ref.current = fresh;
     setState(fresh);
   }, []);
 
-  const value = useMemo(() => ({ state, ready, update, latest, wait, addTx, reset }), [state, ready, update, latest, wait, addTx, reset]);
-  return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;
+  const value = useMemo(
+    () => ({ state, ready, update, latest, wait, addTx, reset }),
+    [state, ready, update, latest, wait, addTx, reset],
+  );
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
-export function useDemo() {
-  const ctx = useContext(DemoContext);
-  if (!ctx) throw new Error("useDemo must be used inside DemoProvider");
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error("useApp must be used inside AppProvider");
   return ctx;
+}
+
+/** Live: the owner session the current mandate was signed with, for checkout requests. */
+export function liveSession(s: AppState): LiveSession | undefined {
+  const live = s.signed?.live;
+  return live ? { owner: live.owner, sessionKey: live.sessionKey } : undefined;
 }

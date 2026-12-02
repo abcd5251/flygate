@@ -1,4 +1,4 @@
-import type { Cabin, Mandate, PassengerInput, Place } from "./types";
+import type { Cabin, Mandate, Offer, OfferCabin, PassengerInput, Place } from "./types";
 
 export const PLACES: Record<string, Place> = {
   TPE: { code: "TPE", city: "Taipei", airportName: "Taoyuan International", airports: ["TPE"] },
@@ -28,6 +28,9 @@ export const CABIN_LABEL: Record<Cabin, string> = {
   business: "Business",
 };
 
+/** Cabin names for offers, which can also be First. */
+export const OFFER_CABIN_LABEL: Record<OfferCabin, string> = { ...CABIN_LABEL, first: "First" };
+
 export const DEMO_YEAR = 2026;
 export const USD_TO_TWD = 32;
 
@@ -48,7 +51,25 @@ export function defaultMandate(): Mandate {
 }
 
 export function defaultPassenger(): PassengerInput {
-  return { surname: "CHEN", givenName: "MEI", passportNo: "312345678", nationality: "TWN" };
+  return { surname: "", givenName: "", passportNo: "", nationality: "", bornOn: "", gender: "", phone: "" };
+}
+
+/**
+ * The mandate that pays for one held flight and nothing else (ADR-0005): its day, cabin and
+ * route, one ticket, capped at its price, expiring when the hold lapses (or earlier, if the trip
+ * request said so).
+ */
+export function heldMandate(request: Mandate, offer: Offer, payBy: string): Mandate {
+  const expires = Math.min(Date.parse(request.expiresAt), Date.parse(payBy));
+  return {
+    ...request,
+    departFrom: offer.date,
+    departTo: offer.date,
+    maxFareUsd: offer.priceUsd,
+    maxTickets: 1,
+    passengers: 1,
+    expiresAt: new Date(expires).toISOString(),
+  };
 }
 
 export const EXAMPLE_INTENT = "Taipei to Tokyo, Dec 20, economy, refundable, max $400";
@@ -198,15 +219,15 @@ export type RuleRow = {
   blocks: string;
 };
 
-/** How the user's request maps onto chain-enforced limits. */
+/** How the user's request maps onto the checks FlightEscrow.book() runs on every booking. */
 export function mandateRules(m: Mandate): RuleRow[] {
   return [
-    { key: "perTx", says: `Max ${usd(m.maxFareUsd)}`, mechanism: "Spending rule · perTxLimit", blocks: "Overpriced tickets" },
-    { key: "budget", says: `${m.maxTickets} ticket`, mechanism: "Spending rule · dailyLimit", blocks: "Buying twice" },
-    { key: "target", says: "Pay escrow only", mechanism: "Scoped window · allowedTargets", blocks: "Sending funds elsewhere" },
-    { key: "expiry", says: `Expires ${formatExpiry(m.expiresAt)}`, mechanism: "Agent key · expiryUnix", blocks: "Spending after expiry" },
-    { key: "maxTx", says: "One transaction", mechanism: "Scoped window · maxTxs", blocks: "Duplicate orders" },
-    { key: "quote", says: "Signed quotes only", mechanism: "ML-DSA-87 + pqcVerify", blocks: "Fake or edited prices" },
+    { key: "fare", says: `Max ${usd(m.maxFareUsd)}`, mechanism: "book() · FareOverCap", blocks: "Overpriced tickets" },
+    { key: "tickets", says: `${m.maxTickets} ticket${m.maxTickets === 1 ? "" : "s"}`, mechanism: "book() · TicketQuotaExhausted", blocks: "Buying twice" },
+    { key: "trip", says: `${m.origin.code} → ${m.destination.code} · ${CABIN_LABEL[m.cabin]}`, mechanism: "book() · Route / DepartDay / Cabin", blocks: "The wrong flight" },
+    { key: "escrow", says: "Pay escrow only", mechanism: "Budget held in FlightEscrow", blocks: "Sending funds elsewhere" },
+    { key: "expiry", says: `Expires ${formatExpiry(m.expiresAt)}`, mechanism: "book() · MandateExpired", blocks: "Spending after expiry" },
+    { key: "quote", says: "Signed quotes only", mechanism: "ML-DSA-87 · pqcVerify", blocks: "Fake or edited prices" },
   ];
 }
 

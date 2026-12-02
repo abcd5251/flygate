@@ -15,7 +15,7 @@ export function BoardingPass({ m, hash, signedLabel }: { m: Mandate; hash?: stri
   ];
 
   return (
-    <div className="grid overflow-hidden rounded-2xl border border-line bg-white shadow-card md:grid-cols-[1fr_220px]">
+    <div className="grid overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:grid-cols-[1fr_220px]">
       <div className="space-y-5 p-6">
         <div className="flex items-center justify-between text-xs font-bold tracking-[0.14em] text-muted uppercase">
           <span>

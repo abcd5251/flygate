@@ -35,15 +35,15 @@ export function FlightCard({ offer, verdict, checked, picked, pickReason, onSele
   return (
     <article
       className={cx(
-        "relative animate-fade-up overflow-hidden rounded-2xl border bg-white transition",
+        "relative animate-fade-up overflow-hidden rounded-2xl border bg-surface transition",
         picked ? "border-brand shadow-card ring-2 ring-brand/20" : "border-line",
-        blocked && "bg-white/70",
+        blocked && "border-block/20 bg-block-50/40",
       )}
     >
       {picked && (
-        <div className="flex items-center gap-2 bg-brand px-5 py-1.5 text-xs font-bold text-white">
+        <div className="flex items-center gap-2 bg-brand px-5 py-1.5 text-xs font-bold text-on-brand">
           <Sparkles className="size-3.5" /> Agent pick
-          {pickReason && <span className="font-normal text-white/85">· {pickReason}</span>}
+          {pickReason && <span className="font-normal text-on-brand/70">· {pickReason}</span>}
         </div>
       )}
       <div className={cx("px-5 pt-4", blocked && "opacity-55")}>
@@ -52,8 +52,8 @@ export function FlightCard({ offer, verdict, checked, picked, pickReason, onSele
             <Briefcase className="size-3" /> {offer.baggage}
           </Pill>
           <Pill tone={offer.refundable ? "pass" : "warn"}>{offer.refundable ? "Refundable" : "Non-refundable"}</Pill>
-          {offer.testAirline && <Pill tone="pq">Duffel test airline</Pill>}
           <Pill>{formatShortDate(offer.date)}</Pill>
+          {offer.testAirline && <Pill tone="warn">Duffel test airline</Pill>}
         </div>
         <div className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 pb-4 md:grid-cols-[180px_1fr_auto]">
           <div className="flex items-center gap-3">
@@ -79,7 +79,7 @@ export function FlightCard({ offer, verdict, checked, picked, pickReason, onSele
                 {offer.stops > 0 && <span className="h-px flex-1 bg-line" />}
                 <span className="size-1.5 rounded-full bg-line" />
               </div>
-              <p>{offer.stops === 0 ? "Nonstop" : `1 stop · ${offer.via}`}</p>
+              <p>{offer.stops === 0 ? "Nonstop" : `${offer.stops} stop${offer.stops > 1 ? "s" : ""} · via ${offer.via}`}</p>
             </div>
             <div className="text-center">
               <p className="tabular text-2xl font-bold text-ink">{offer.arrive}</p>
@@ -91,7 +91,9 @@ export function FlightCard({ offer, verdict, checked, picked, pickReason, onSele
           <div className="col-span-2 flex items-center justify-between gap-4 md:col-span-1 md:justify-end">
             <div className="text-right">
               <p className="tabular text-2xl font-bold text-brand">{usd(offer.priceUsd)}</p>
-              <p className="text-xs text-muted">One-way · incl. tax</p>
+              <p className="text-xs text-muted">
+                {offer.price && offer.price.currency !== "USD" ? `${offer.price.amount} ${offer.price.currency} · ` : ""}One-way · incl. tax
+              </p>
             </div>
             {onSelect && (
               <button
@@ -100,7 +102,7 @@ export function FlightCard({ offer, verdict, checked, picked, pickReason, onSele
                 disabled={disabled || blocked || !checked}
                 className={cx(
                   "min-w-24 rounded-xl px-5 py-3 text-sm font-bold transition",
-                  picked ? "bg-brand text-white hover:bg-brand-600" : "border border-brand text-brand hover:bg-brand-50",
+                  picked ? "bg-brand text-on-brand hover:bg-brand-600" : "border border-brand text-brand hover:bg-brand-50",
                   "disabled:cursor-not-allowed disabled:border-line disabled:bg-canvas disabled:text-muted",
                 )}
               >
@@ -120,7 +122,7 @@ export function FlightCard({ offer, verdict, checked, picked, pickReason, onSele
               key={c.key}
               className={cx(
                 "inline-flex animate-pop items-center gap-1 rounded-full px-2 py-0.5",
-                c.ok ? "bg-white text-pass" : "bg-white text-block",
+                c.ok ? "bg-surface text-pass" : "bg-surface text-block",
               )}
               title={c.detail}
             >

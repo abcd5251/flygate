@@ -1,0 +1,73 @@
+import "server-only";
+import type { Mandate, Offer, OfferSearch, SearchDay } from "@/lib/types";
+import { DuffelError, type DuffelClient } from "../duffel/client";
+import { DUFFEL_CABIN, toOffer } from "../duffel/offer";
+import { errorText, type Clock } from "./tx";
+
+/** At most this many days of a trip's window are searched; the rest are reported as skipped. */
+export const MAX_SEARCH_DAYS = 7;
+/** The whole search gives up on days Duffel has not answered after this long (ms). */
+export const SEARCH_TIMEOUT_MS = 25_000;
+
+/** Every YYYY-MM-DD from `from` to `to`, inclusive. */
+function daysBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
+}
+
+export interface SearchDeps {
+  duffel: DuffelClient;
+  /** DUFFEL_TEST_TOKEN; the search refuses without asking Duffel when it is missing. */
+  duffelToken?: string;
+  usdPer: Record<string, number>;
+  clock: Clock;
+  /** Overrides SEARCH_TIMEOUT_MS (tests). */
+  timeoutMs?: number;
+}
+
+/**
+ * The agent's Duffel search for a trip request (ADR-0004, ADR-0005): one search per day of the
+ * window (at most 7), for its cities, cabin and passengers. The trip worker runs it on the
+ * server; the browser never calls Duffel and never sees the token.
+ */
+export async function searchTrip({ duffel, duffelToken, usdPer, clock, timeoutMs = SEARCH_TIMEOUT_MS }: SearchDeps, mandate: Mandate): Promise<OfferSearch> {
+  if (!duffelToken) return { ok: false, code: "duffel unavailable", reason: "DUFFEL_TEST_TOKEN is not set on the server" };
+
+  const window = daysBetween(mandate.departFrom, mandate.departTo);
+  const searched = window.slice(0, MAX_SEARCH_DAYS);
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
+  const answers = await Promise.allSettled(
+    searched.map((date) =>
+      duffel.searchOffers(
+        { origin: mandate.origin.code, destination: mandate.destination.code, date, cabin: DUFFEL_CABIN[mandate.cabin], adults: mandate.passengers },
+        abort.signal,
+      ),
+    ),
+  ).finally(() => clearTimeout(timer));
+
+  const offers: Offer[] = [];
+  let dropped = 0;
+  const days: SearchDay[] = searched.map((date, i) => {
+    const a = answers[i];
+    if (a.status === "rejected") {
+      const e = a.reason;
+      return { date, status: "failed", reason: e instanceof DuffelError ? `${e.code} · ${e.message}` : errorText(e) };
+    }
+    const mapped = a.value.map((o) => toOffer(o, usdPer));
+    const ok = mapped.filter((o): o is Offer => !!o);
+    dropped += mapped.length - ok.length;
+    offers.push(...ok);
+    return { date, status: "ok", ...(ok.length ? { lowestUsd: Math.min(...ok.map((o) => o.priceUsd)) } : {}) };
+  });
+  days.push(...window.slice(MAX_SEARCH_DAYS).map((date): SearchDay => ({ date, status: "skipped" })));
+
+  if (days.every((d) => d.status !== "ok")) {
+    const first = days.find((d) => d.status === "failed");
+    return { ok: false, code: "duffel error", reason: `Duffel search failed: ${first?.reason ?? "no day searched"}`, days };
+  }
+  offers.sort((a, b) => a.priceUsd - b.priceUsd);
+  const expiries = offers.map((o) => Date.parse(o.expiresAt ?? "")).filter(Number.isFinite);
+  return { ok: true, offers, days, dropped, expiresAt: expiries.length ? Math.min(...expiries) : clock.now() + 20 * 60_000 };
+}
