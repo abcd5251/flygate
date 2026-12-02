@@ -1,74 +1,71 @@
-# FlyGate Pitch Deck
+# FlyGate pitch
+
+Three minutes: two slides, then the live demo. Track: Post-Quantum AI Agents.
 
 ## Principles
 
-- **One idea per slide.** The title is the conclusion ("A stolen key still can't spend"), never a topic ("Security").
-- **Same look as the product.** Brand blue `#3264FF`, navy text `#0F294D`, white background, Inter. Green `#00A86B` for pass, red `#E5484D` for blocked, violet `#6D4AFF` for post-quantum. Judges should feel the deck and the demo are one product.
-- **Screenshots, not diagrams.** Use real screenshots from the demo wherever possible.
-- **Big numbers.** `0 succeeded`, `US$0 lost`, `6 on-chain rules`, `4,627 bytes` are the heroes of their slides.
-- **Say what's simulated.** One slide states what is on-chain and what is test mode. Judges will ask; saying it first earns trust.
+- **One idea per slide.** The title is the conclusion, not the topic.
+- **Same look as the product.** Dark navy, lime accent, Space Grotesk headings, Inter text. The deck and the demo should feel like one product.
+- **Show, don't claim.** Every chain step in the demo links to the explorer.
+- **Say what is test mode.** Duffel is test mode, the chain is diana testnet. Saying it first earns trust.
 
-> ⚠️ **Removed features.** Several slides and demo beats below rely on features that are no longer in the app:
-> - **Fare jumps** (US$428 blocked by the gate) and **Booking fails** (auto refund): removed in #33. The contract still has `FareOverCap`, `cancel()` and `refund()`; a real failed Duffel order's refund comes back in #34.
-> - **Breach drill** (`/drill`) and **Demo controls**: removed in c2dfc35 (launch build).
-> - The fixed **8 offers / 4 blocked** demo inventory: replaced by live Duffel test-mode search in #33, so the counts vary (TPE → TYO on one day returns about 130 offers from EVA Air, JAL, ANA, Asiana and others, plus Duffel Airways).
+## Slides
+
+| # | Title | On the slide |
+|---|---|---|
+| 1 | **You want an agent to book your flight. Not to hold your wallet.** | Three cards: finding the flight is work · booking means handing over money · the keys won't last (ECDSA vs quantum). Bottom line: "We need an agent that secures your seat and protects your wallet." |
+| 2 | **Agent holds. You approve. Chain enforces.** | Five steps: tell it once → agent hunts → holds for free → you approve once → paid on ticket. Three guarantees: nothing spent before you sign · never more than the fare you approved · a quantum computer can't forge it. Stack line: QoreChain diana · FlightEscrow · ML-DSA-87 · ML-KEM-1024 · Duffel. |
+
+## Script (about 3:00)
+
+**Slide 1 (0:00–0:35)**
+
+> Booking a flight is work. Dozens of airlines, fares and refund rules, and by the time you've compared them, the good seat is gone. That's the perfect job for an AI agent.
 >
-> Affected: slides 5, 7, 8; the voice-over lines for Agent search, Gate check (blocked) and Breach drill; and the production checklist.
+> But to actually book, today's agents need your money: your card, or a budget handed over up front. One bad prompt or one leaked key, and it can spend all of it. And those payment approvals are signed with ECDSA, exactly what quantum computers will break.
+>
+> So we wanted an agent that does both: it secures your seat, and it protects your wallet.
 
-## Slides (12 slides, about 4–5 minutes; skip the ◇ slides if you only have 3)
+**Slide 2 (0:35–1:15)**
 
-| # | Title | On the slide | Talk track |
-|---|---|---|---|
-| 1 | **FlyGate: AI books your flight. It can't overspend.** | Logo, tagline, track name "Post-Quantum AI Agents", team | "We let an AI agent spend your money without you having to trust it." |
-| 2 | **Would you give an AI your credit card?** | Three risks with icons: the AI overspends, its key leaks, a quantum computer forges your signature | "Today an agent either asks you at every step, or it holds your whole card." |
-| 3 ◇ | **Agents are starting to pay. Security hasn't caught up.** | Timeline: x402, Google AP2, Visa and Mastercard agent payments; NIST: ECDSA deprecated after 2030, disallowed after 2035 | "A payment mandate lives for months. It can't wait for 2035." (Re-check the NIST dates before presenting.) |
-| 4 | **One sentence becomes 6 on-chain rules** | Home screenshot with the parsed chips, plus the "You said / Enforced by / Blocks" table | "The rules live on-chain, not in the AI's code. The AI can't change them." |
-| 5 | **AI ranks. The gate decides.** | Agent search screenshot: 8 offers, 4 blocked with reasons, the agent's pick and why ⚠️ *Counts now come from live Duffel search (#33).* | "The cheapest flight is non-refundable. The AI could want it. It still can't buy it." |
-| 6 | **Pay only when ticketed** | Gate check screenshot with all 8 steps checked | "Money waits in escrow. The merchant signs a ticket proof with ML-DSA-87. Only then does the contract pay." |
-| 7 | **When things go wrong, the money stays with you** | Left: fare jumps to US$428, blocked. Right: booking fails, auto refund ⚠️ *Removed: both scenarios are gone from the app (#33).* | "Other projects never show these two cases." |
-| 8 | **Stolen key: 6 attacks, 0 succeeded** | Breach drill screenshot, huge `0 succeeded · US$0 lost` ⚠️ *Removed: the breach drill is gone from the app (c2dfc35).* | "Even a quantum computer that breaks ECDSA can't raise the cap. That takes your ML-DSA-87 key." |
-| 9 | **Built on what only QoreChain has** | Six building blocks: abstract accounts, spending rules, scoped EVM window, `pqcVerify`, ML-KEM-1024, QoreSign. ML-DSA-87 signature: 4,627 bytes | Maps to the judging rubric: "QoreChain tech usage, 25%." |
-| 10 ◇ | **How we compare** | Table: AutoVoyage (dummy flights), fly402 (no ticket shown), BookerBob (hotels only) vs FlyGate | "We're the only one that issues a real booking and pays only on ticket." |
-| 11 ◇ | **What's real, and what's next** | Real: signatures, encryption, gate rules. Test mode: Duffel. Roadmap: live on diana testnet → Duffel live → Celo version with Self Agent ID | Answer the first judge question before they ask it. |
-| 12 | **FlyGate: agents you can trust with money** | Tagline, QR codes for the repo and the demo, team | End on the same sentence you opened with. |
+> That's FlyGate. The agent holds, you approve, the chain enforces.
+>
+> You tell it your trip in one sentence, plus your email. No wallet, no payment. The agent searches real airline fares in the background, and a rule gate drops anything that breaks your brief. It holds the best seat for free, and emails you.
+>
+> You approve that exact flight with one QoreX signature. That opens an on-chain mandate for this fare only, and deposits exactly its price into escrow on QoreChain. The money is released only when the merchant's ML-DSA-87 ticket proof checks out on-chain. If booking fails, you're refunded instantly.
+>
+> Nothing is spent before you sign, never more than you approved, and no quantum computer can forge it. Let me show you.
 
-## 3-minute video (QoreChain requires ≤ 3 minutes)
-
-The video is mostly live demo; slides only open and close it.
-
-| Time | Content |
-|---|---|
-| 0:00–0:15 | Slide 2: "Would you give an AI your credit card?" |
-| 0:15–2:40 | Live demo, following the 3-minute click path in `docs/FLOW.md` |
-| 2:40–3:00 | Slide 9 (tech), then slide 12 (close) |
-
-Voice-over lines for the demo part:
+**Demo (1:15–3:00)**
 
 | Screen | Line |
 |---|---|
-| Book | "I type one sentence. FlyGate turns it into six rules." |
-| Sign | "I sign once with a quantum-safe key. The rules go on-chain." |
-| Agent search | "The agent fetches eight fares. The gate blocks four of them, and says why." ⚠️ *Counts vary with live Duffel search (#33).* |
-| ~~Gate check (blocked)~~ | ~~"The fare just jumped to 428 dollars. The gate stops the agent before it pays."~~ ⚠️ *Removed (#33).* |
-| Gate check (rebook) | "It books the next flight. Money is released only after the ticket proof checks out." |
-| ~~Breach drill~~ | ~~"Now someone steals the agent's key. Six attacks. Zero succeed."~~ ⚠️ *Removed (c2dfc35).* |
+| `/` | "I type: Taipei to Tokyo, December 20, economy, refundable, max 400 dollars. FlyGate turns it into rules. I add my email and the traveler; the traveler is encrypted right here in the browser with ML-KEM-1024. Start agent. No wallet, nothing paid." |
+| `/trip/[id]` | "The agent works in the background; I could close this tab. It searches real fares, and every offer goes through the gate. [N] passed, [M] were blocked, each with a reason. It picks [flight], and holds it with Duffel. Nothing paid." |
+| Email | "And here's the email: it found my flight, and the hold lasts until tomorrow. Review." |
+| `/trip/[id]?t=…` | "The exact flight, the rules it passed, and a countdown. If I do nothing, the hold expires and I've spent zero. Approve & pay." |
+| `/mandate` | "This is the one thing I sign: one ticket, capped at this price, this route, this day. One QoreX signature deposits exactly that into FlightEscrow on QoreChain." |
+| `/checkout` | "Now the agent books. The contract verifies the merchant's ML-DSA-87 quote, locks the money, and the merchant pays the airline. The money is released only after the ticket proof verifies on-chain. Every step links to the explorer." |
+| `/ticket` | "My ticket, a real Duffel booking reference, and every proof. The agent did all the work, but it could never spend more than I approved, and even a quantum computer can't forge my signature. That's FlyGate." |
+
+Fill in the bracketed numbers from the run you record. Search and hold take about 10–20 seconds; cut the wait.
 
 ## Judge Q&A
 
 | Question | Answer |
 |---|---|
-| Is the chain part real? | Signatures, encryption, and the gate are real today. In the submitted version, linking the agent key, the spending rules, and the escrow all run on the diana testnet, with explorer links. (Must be finished before submission.) |
-| Airlines don't take crypto. How does this work? | FlyGate's merchant is the merchant of record. It takes fUSD and pays the airline through its Duffel account. That's how every crypto travel booking works today. |
-| What if the AI gets prompt-injected? | The AI has no power to approve a purchase. The gate is fixed code, and the contract and spending rules check again on-chain. Nothing the AI says gets around them. |
-| Why post-quantum? Isn't ECDSA enough? | Payment mandates and passport data live for years. Signatures can be forged later ("trust now, forge later"), and data can be decrypted later ("harvest now, decrypt later"). NIST has already scheduled ECDSA's retirement. |
-| Where does the agent's key live? | On the agent's server, and we assume it will leak. That's why the rules live on-chain and one signature from you revokes it. |
-| How is this different from AutoVoyage? | Their flights are dummy data, payment isn't tied to ticketing, and there's no post-quantum layer. |
+| Is the chain part real? | Yes. The mandate, deposit, `book()`, `confirmTicket()`, `cancel()` and `refund()` are real diana transactions, each linked to the explorer. The merchant's ML-DSA-87 signatures are verified on-chain by `pqcVerify`. |
+| Is the booking real? | Duffel test mode: the real API and airline schedules, real hold orders and payments in Duffel's sandbox, but no real ticket is issued. Going live means a live Duffel key, not new code. |
+| Airlines don't take crypto. How does this work? | FlyGate's merchant is the merchant of record: it is paid from escrow and pays the airline through its Duffel account. |
+| What if the AI gets prompt-injected? | It has no power to approve anything. It can only call `book()` with a merchant-signed quote that fits the owner's mandate; the contract checks the fare cap, route, day, cabin, refund rule and ticket count. |
+| What if the agent's key leaks? | The key can only book what the mandate allows, and the money only moves to the merchant against a valid ticket proof, or back to the owner. The owner can `closeMandate` at any time. |
+| What if Duffel's payment fails? | The merchant signs a cancel proof and `cancel()` refunds the owner at once. We have seen this happen in test mode, and the refund came back automatically. |
+| Why post-quantum now? | Approvals and traveler data last for months: signatures can be forged later, and data harvested now can be decrypted later. NIST plans to retire ECDSA in the 2030s; check the exact dates before presenting. |
+| Why does the email link not pay? | A link is a bearer token and can be forwarded. Only the owner's wallet signature can approve spending (ADR-0005). |
 
-## Production checklist
+## Before recording
 
-- [ ] Reset the demo from Demo controls, then take six full-screen screenshots: Book, Mandate signed, Agent search (during countdown), Gate check (all steps checked), E-ticket, Breach drill (all blocked) ⚠️ *Demo controls and the Breach drill are removed (c2dfc35); five screenshots remain.*
-- [ ] ~~Two more screenshots: "Blocked by the gate" (Fare jumps) and the refund (Booking fails)~~ ⚠️ *Removed (#33).*
-- [ ] ~~Record a 10-second clip of the Booking fails scenario for the 3-minute video~~ ⚠️ *Removed (#33).*
-- [ ] Pipeline diagram for slides 4–6 and the video: `public/pipeline.svg` (1600×720, also served at `/pipeline.svg`)
-- [ ] Cover image: 16:9, at least 1200×675 (QoreChain submission requirement)
-- [ ] Re-check the NIST dates on slide 3 before presenting
+- [ ] `DUFFEL_TEST_TOKEN`, `RESEND_API_KEY` and `LIVE_MODE=on` set; `/api/live/status` answers `available: true`.
+- [ ] Use the Gmail that owns the Resend account (the `onboarding@resend.dev` sender only delivers there).
+- [ ] QoreX wallet unlocked on diana with enough QOR for the fare (`LIVE_QOR_PER_USD`, default 0.01).
+- [ ] Cover image: 16:9, at least 1200×675 (`docs/assets/cover.png`).
